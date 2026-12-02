@@ -1,0 +1,32 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::create('stok_toko', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('toko_id')->constrained('toko')->cascadeOnDelete();
+            $table->foreignId('bahan_id')->constrained('bahan')->cascadeOnDelete();
+            $table->decimal('jumlah_stok', 10, 2)->default(0);
+            $table->timestamps();
+
+            $table->unique(['toko_id', 'bahan_id']);
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('stok_toko');
+    }
+};
