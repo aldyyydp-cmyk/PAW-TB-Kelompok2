@@ -18,7 +18,27 @@
                 <a href="{{ route('dashboard') }}" class="block rounded-lg px-3 py-2 font-medium text-slate-700 hover:bg-slate-100">
                     Dashboard
                 </a>
-                {{-- Menu khusus peran akan disempurnakan pada tahap F-03 --}}
+                <nav class="p-4 space-y-1 text-sm">
+                <a href="{{ route('dashboard') }}" class="block rounded-lg px-3 py-2 font-medium text-slate-700 hover:bg-slate-100">
+                    Dashboard
+                </a>
+
+                @if (auth()->user()->role === 'pemilik')
+                    <div class="pt-3 pb-1 px-3 text-xs font-semibold uppercase text-slate-400">
+                        Menu Pemilik
+                    </div>
+                    {{-- Tambahkan link rute pemilik di sini saat fitur sudah dibuat --}}
+                    {{-- <a href="{{ route('pemilik.laporan') }}" class="block rounded-lg px-3 py-2 font-medium text-slate-700 hover:bg-slate-100">Laporan</a> --}}
+                @endif
+
+                @if (auth()->user()->role === 'staf')
+                    <div class="pt-3 pb-1 px-3 text-xs font-semibold uppercase text-slate-400">
+                        Menu Staf
+                    </div>
+                    {{-- Tambahkan link rute staf di sini saat fitur sudah dibuat --}}
+                    {{-- <a href="{{ route('staf.transaksi') }}" class="block rounded-lg px-3 py-2 font-medium text-slate-700 hover:bg-slate-100">Transaksi</a> --}}
+                @endif
+            </nav>
             </nav>
         </div>
 
