@@ -1,0 +1,36 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::create('stock_logs', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('material_id')->nullable()->constrained('materials')->nullOnDelete();
+            $table->string('material_name');
+            $table->foreignId('user_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->string('user_name');
+            $table->string('action', 30)->index(); // tambah_bahan, stok_masuk, stok_keluar, edit_bahan, hapus_bahan
+            $table->decimal('quantity_change', 10, 2)->default(0);
+            $table->decimal('stock_before', 10, 2)->default(0);
+            $table->decimal('stock_after', 10, 2)->default(0);
+            $table->text('notes')->nullable();
+            $table->timestamps();
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('stock_logs');
+    }
+};
