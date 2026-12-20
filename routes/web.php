@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\MaterialController;
+use App\Http\Controllers\StockLogController;
 use App\Http\Controllers\Owner\DashboardController as OwnerDashboardController;
 use App\Http\Controllers\Owner\ServiceController;
 use App\Http\Controllers\Owner\StaffController;
@@ -35,12 +36,12 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'role:owner'])->grou
     Route::delete('/services/{service}', [ServiceController::class, 'destroy'])->name('services.destroy');
 
     Route::get('/reports', fn () => 'Laporan')->name('reports.index');
-    Route::get('/stock-logs', fn () => 'Log Stok')->name('stock-logs.index');
+    Route::get('/stock-logs', [StockLogController::class, 'index'])->name('stock-logs.index');
 });
 
 Route::prefix('staff')->name('staff.')->middleware(['auth', 'role:staff'])->group(function () {
     Route::get('/dashboard', fn () => 'Dashboard Staff (dalam pengerjaan)')->name('dashboard');
     Route::get('/transactions', fn () => 'Transaksi')->name('transactions.index');
     Route::get('/materials', [MaterialController::class, 'index'])->name('materials.index');
-    Route::get('/stock-logs', fn () => 'Log Stok')->name('stock-logs.index');
+    Route::get('/stock-logs', [StockLogController::class, 'index'])->name('stock-logs.index');
 });
