@@ -1,13 +1,13 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\Owner\DashboardController as OwnerDashboardController;
 use App\Http\Controllers\Owner\ServiceController;
 use App\Http\Controllers\Owner\StaffController;
 use Illuminate\Support\Facades\Route;
 
-// Placeholder sementara sebelum Anggota 2 mengerjakan CustomerController
-Route::get('/', fn () => redirect()->route('login'))->name('home');
+Route::get('/', [CustomerController::class, 'index'])->name('home');
 
 // Auth (sudah asli)
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
