@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Owner\DashboardController as OwnerDashboardController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Owner\StaffController;
 use Illuminate\Support\Facades\Route;
@@ -14,7 +15,7 @@ Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->n
 
 // Placeholder sementara untuk link sidebar di panel.blade.php
 Route::prefix('owner')->name('owner.')->middleware(['auth', 'role:owner'])->group(function () {
-    Route::get('/dashboard', fn () => 'Dashboard Owner (dalam pengerjaan)')->name('dashboard');
+    Route::get('/dashboard', [OwnerDashboardController::class, 'index'])->name('dashboard');
     Route::get('/materials', fn () => 'Stok Bahan')->name('materials.index');
 
     Route::get('/staff', [StaffController::class, 'index'])->name('staff.index');
