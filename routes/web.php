@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\MaterialController;
 use App\Http\Controllers\Owner\DashboardController as OwnerDashboardController;
 use App\Http\Controllers\Owner\ServiceController;
 use App\Http\Controllers\Owner\StaffController;
@@ -17,7 +18,11 @@ Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->n
 // Placeholder sementara untuk link sidebar di panel.blade.php
 Route::prefix('owner')->name('owner.')->middleware(['auth', 'role:owner'])->group(function () {
     Route::get('/dashboard', [OwnerDashboardController::class, 'index'])->name('dashboard');
-    Route::get('/materials', fn () => 'Stok Bahan')->name('materials.index');
+    Route::get('/materials', [MaterialController::class, 'index'])->name('materials.index');
+    Route::post('/materials', [MaterialController::class, 'store'])->name('materials.store');
+    Route::put('/materials/{material}', [MaterialController::class, 'update'])->name('materials.update');
+    Route::post('/materials/{material}/adjust', [MaterialController::class, 'adjust'])->name('materials.adjust');
+    Route::delete('/materials/{material}', [MaterialController::class, 'destroy'])->name('materials.destroy');
 
     Route::get('/staff', [StaffController::class, 'index'])->name('staff.index');
     Route::post('/staff', [StaffController::class, 'store'])->name('staff.store');
@@ -36,6 +41,6 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'role:owner'])->grou
 Route::prefix('staff')->name('staff.')->middleware(['auth', 'role:staff'])->group(function () {
     Route::get('/dashboard', fn () => 'Dashboard Staff (dalam pengerjaan)')->name('dashboard');
     Route::get('/transactions', fn () => 'Transaksi')->name('transactions.index');
-    Route::get('/materials', fn () => 'Stok Bahan')->name('materials.index');
+    Route::get('/materials', [MaterialController::class, 'index'])->name('materials.index');
     Route::get('/stock-logs', fn () => 'Log Stok')->name('stock-logs.index');
 });
