@@ -1,7 +1,8 @@
 <?php
 
-use App\Http\Controllers\Owner\DashboardController as OwnerDashboardController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\Owner\DashboardController as OwnerDashboardController;
+use App\Http\Controllers\Owner\ServiceController;
 use App\Http\Controllers\Owner\StaffController;
 use Illuminate\Support\Facades\Route;
 
@@ -23,7 +24,11 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'role:owner'])->grou
     Route::put('/staff/{staff}', [StaffController::class, 'update'])->name('staff.update');
     Route::delete('/staff/{staff}', [StaffController::class, 'destroy'])->name('staff.destroy');
 
-    Route::get('/services', fn () => 'Kelola Layanan')->name('services.index');
+    Route::get('/services', [ServiceController::class, 'index'])->name('services.index');
+    Route::post('/services', [ServiceController::class, 'store'])->name('services.store');
+    Route::put('/services/{service}', [ServiceController::class, 'update'])->name('services.update');
+    Route::delete('/services/{service}', [ServiceController::class, 'destroy'])->name('services.destroy');
+
     Route::get('/reports', fn () => 'Laporan')->name('reports.index');
     Route::get('/stock-logs', fn () => 'Log Stok')->name('stock-logs.index');
 });
