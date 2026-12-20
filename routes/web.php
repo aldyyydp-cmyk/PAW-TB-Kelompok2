@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\Owner\StaffController;
 use Illuminate\Support\Facades\Route;
 
 // Placeholder sementara sebelum Anggota 2 mengerjakan CustomerController
@@ -15,7 +16,12 @@ Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->n
 Route::prefix('owner')->name('owner.')->middleware(['auth', 'role:owner'])->group(function () {
     Route::get('/dashboard', fn () => 'Dashboard Owner (dalam pengerjaan)')->name('dashboard');
     Route::get('/materials', fn () => 'Stok Bahan')->name('materials.index');
-    Route::get('/staff', fn () => 'Kelola Staff')->name('staff.index');
+
+    Route::get('/staff', [StaffController::class, 'index'])->name('staff.index');
+    Route::post('/staff', [StaffController::class, 'store'])->name('staff.store');
+    Route::put('/staff/{staff}', [StaffController::class, 'update'])->name('staff.update');
+    Route::delete('/staff/{staff}', [StaffController::class, 'destroy'])->name('staff.destroy');
+
     Route::get('/services', fn () => 'Kelola Layanan')->name('services.index');
     Route::get('/reports', fn () => 'Laporan')->name('reports.index');
     Route::get('/stock-logs', fn () => 'Log Stok')->name('stock-logs.index');
