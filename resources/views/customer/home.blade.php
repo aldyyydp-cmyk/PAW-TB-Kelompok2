@@ -115,7 +115,7 @@
                                     </div>
 
                                     {{-- Stepper Progress --}}
-                                    <div class="grid grid-cols-7 gap-1 pt-1">
+                                    <div class="grid grid-cols-4 gap-1.5 pt-1">
                                         @foreach($statuses as $key => $label)
                                             @php
                                                 $idx = array_search($key, $statusKeys, true);
@@ -123,7 +123,7 @@
                                             @endphp
                                             <div class="text-center" title="{{ $label }}">
                                                 <div class="h-1.5 rounded-full {{ $done ? 'bg-blue-600' : 'bg-slate-200' }}"></div>
-                                                <span class="block mt-1 text-[9px] leading-tight {{ $done ? 'text-blue-700 font-semibold' : 'text-slate-400' }}">
+                                                <span class="block mt-1 text-[10px] leading-tight {{ $done ? 'text-blue-700 font-semibold' : 'text-slate-400' }}">
                                                     {{ $label }}
                                                 </span>
                                             </div>

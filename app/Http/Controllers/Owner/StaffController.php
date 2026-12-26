@@ -41,15 +41,17 @@ class StaffController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:120'],
+            'name' => ['required', 'string', 'max:120', 'regex:/^[\p{L}\s]+$/u'],
             'email' => ['required', 'email', 'max:150', 'unique:users,email'],
-            'phone' => ['nullable', 'string', 'max:30'],
+            'phone' => ['nullable', 'string', 'max:30', 'regex:/^(08|62)[0-9]{7,13}$/'],
             'password' => ['required', 'string', 'min:6'],
             'is_active' => ['nullable', 'boolean'],
         ], [
             'name.required' => 'Nama staff wajib diisi.',
+            'name.regex' => 'Nama staff hanya boleh berisi huruf dan spasi (tanpa angka atau simbol).',
             'email.required' => 'Email staff wajib diisi.',
             'email.unique' => 'Email sudah terdaftar di sistem.',
+            'phone.regex' => 'Nomor telepon harus diawali dengan 08 atau 62 dan hanya berisi angka (9–15 digit).',
             'password.required' => 'Password wajib diisi untuk akun baru.',
             'password.min' => 'Password minimal 6 karakter.',
         ]);
@@ -72,15 +74,17 @@ class StaffController extends Controller
         abort_unless($staff->role === 'staff', 404);
 
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:120'],
+            'name' => ['required', 'string', 'max:120', 'regex:/^[\p{L}\s]+$/u'],
             'email' => ['required', 'email', 'max:150', Rule::unique('users', 'email')->ignore($staff->id)],
-            'phone' => ['nullable', 'string', 'max:30'],
+            'phone' => ['nullable', 'string', 'max:30', 'regex:/^(08|62)[0-9]{7,13}$/'],
             'password' => ['nullable', 'string', 'min:6'],
             'is_active' => ['nullable', 'boolean'],
         ], [
             'name.required' => 'Nama staff wajib diisi.',
+            'name.regex' => 'Nama staff hanya boleh berisi huruf dan spasi (tanpa angka atau simbol).',
             'email.required' => 'Email staff wajib diisi.',
             'email.unique' => 'Email sudah digunakan akun lain.',
+            'phone.regex' => 'Nomor telepon harus diawali dengan 08 atau 62 dan hanya berisi angka (9–15 digit).',
             'password.min' => 'Password baru minimal 6 karakter.',
         ]);
 

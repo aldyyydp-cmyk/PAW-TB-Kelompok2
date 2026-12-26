@@ -20,7 +20,7 @@
             <select name="material_id" class="rounded-xl border border-slate-300 px-3.5 py-2 text-sm bg-white focus:border-blue-500 outline-none">
                 <option value="">Semua Bahan</option>
                 @foreach($materials as $mat)
-                    <option value="{{ $mat->id }}" @selected((string)$materialId === (string)$mat->id)>{{ $mat->name }}</option>
+                    <option value="{{ $mat->id }}" @selected((string)$materialId === (string)$mat->id)>{{ $mat->name }} ({{ $mat->unit }})</option>
                 @endforeach
             </select>
             <select name="action" class="rounded-xl border border-slate-300 px-3.5 py-2 text-sm bg-white focus:border-blue-500 outline-none">
@@ -62,9 +62,11 @@
                     @forelse($logs as $log)
                         @php
                             $change = (float) $log->quantity_change;
-                            $fmtChange = ($change > 0 ? '+' : '') . rtrim(rtrim(number_format($change, 2, '.', ''), '0'), '.');
-                            $fmtBefore = rtrim(rtrim(number_format((float)$log->stock_before, 2, '.', ''), '0'), '.');
-                            $fmtAfter = rtrim(rtrim(number_format((float)$log->stock_after, 2, '.', ''), '0'), '.');
+                            $unit = $log->unitLabel();
+                            $unitSuffix = $unit !== '' ? ' ' . $unit : '';
+                            $fmtChange = ($change > 0 ? '+' : '') . rtrim(rtrim(number_format($change, 2, '.', ''), '0'), '.') . $unitSuffix;
+                            $fmtBefore = rtrim(rtrim(number_format((float)$log->stock_before, 2, '.', ''), '0'), '.') . $unitSuffix;
+                            $fmtAfter = rtrim(rtrim(number_format((float)$log->stock_after, 2, '.', ''), '0'), '.') . $unitSuffix;
 
                             $badgeClass = match ($log->action) {
                                 'tambah_bahan', 'stok_masuk' => 'bg-emerald-50 text-emerald-700 border-emerald-200',

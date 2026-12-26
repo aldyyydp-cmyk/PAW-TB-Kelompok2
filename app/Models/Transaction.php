@@ -73,6 +73,46 @@ class Transaction extends Model
         return $this->status === 'selesai';
     }
 
+    public static function statusOrder(): array
+    {
+        return array_keys(config('laundry.order_statuses', [
+            'diterima' => 'Diterima',
+            'diproses' => 'Diproses',
+            'siap_ambil' => 'Siap Ambil',
+            'selesai' => 'Selesai',
+        ]));
+    }
+
+    public function canTransitionTo(string $newStatus): bool
+    {
+        $order = static::statusOrder();
+        $currentIndex = array_search($this->status, $order, true);
+        $newIndex = array_search($newStatus, $order, true);
+
+        if ($newIndex === false) {
+            return false;
+        }
+
+        if ($currentIndex === false) {
+            return true;
+        }
+
+        return $newIndex >= $currentIndex;
+    }
+
+    public function availableStatuses(): array
+    {
+        $allStatuses = config('laundry.order_statuses', []);
+        $order = array_keys($allStatuses);
+        $currentIndex = array_search($this->status, $order, true);
+
+        if ($currentIndex === false) {
+            return $allStatuses;
+        }
+
+        return array_slice($allStatuses, $currentIndex, null, true);
+    }
+
     public static function generateInvoiceCode(): string
     {
         $prefix = 'CMK-' . now()->format('Ymd') . '-';

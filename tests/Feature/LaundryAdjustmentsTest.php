@@ -1,0 +1,310 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Material;
+use App\Models\Service;
+use App\Models\StockLog;
+use App\Models\Transaction;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class LaundryAdjustmentsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function createStaff(): User
+    {
+        return User::factory()->create([
+            'name' => 'Budi Staff',
+            'phone' => '081234567890',
+            'role' => 'staff',
+            'is_active' => true,
+        ]);
+    }
+
+    private function createOwner(): User
+    {
+        return User::factory()->create([
+            'name' => 'Owner Camank',
+            'phone' => '081299998888',
+            'role' => 'owner',
+            'is_active' => true,
+        ]);
+    }
+
+    private function createService(): Service
+    {
+        return Service::create([
+            'name' => 'Cuci Setrika Reguler',
+            'category' => 'kiloan',
+            'unit' => 'kg',
+            'price' => 8000,
+            'estimated_duration' => '2 Hari',
+            'is_active' => true,
+        ]);
+    }
+
+    public function test_order_statuses_are_simplified_to_four_steps(): void
+    {
+        $this->assertSame(
+            ['diterima', 'diproses', 'siap_ambil', 'selesai'],
+            array_keys(config('laundry.order_statuses'))
+        );
+
+        $staff = $this->createStaff();
+        $tx = Transaction::create([
+            'invoice_code' => 'CMK-TEST-001',
+            'user_id' => $staff->id,
+            'customer_name' => 'Rina Marlina',
+            'customer_phone' => '081234567890',
+            'customer_address' => 'Jl. Test No. 1',
+            'status' => 'diproses',
+            'total_amount' => 16000,
+            'payment_status' => 'belum_lunas',
+        ]);
+
+        // Reject legacy removed statuses
+        $this->actingAs($staff)
+            ->patch(route('staff.transactions.status', $tx), ['status' => 'dicuci'])
+            ->assertSessionHasErrors('status');
+
+        $this->actingAs($staff)
+            ->patch(route('staff.transactions.status', $tx), ['status' => 'siap_diambil'])
+            ->assertSessionHasErrors('status');
+    }
+
+    public function test_order_status_cannot_move_backward(): void
+    {
+        $staff = $this->createStaff();
+        $tx = Transaction::create([
+            'invoice_code' => 'CMK-TEST-002',
+            'user_id' => $staff->id,
+            'customer_name' => 'Rina Marlina',
+            'customer_phone' => '081234567890',
+            'customer_address' => 'Jl. Test No. 2',
+            'status' => 'diterima',
+            'total_amount' => 16000,
+            'payment_status' => 'belum_lunas',
+        ]);
+
+        // Forward: diterima -> diproses (allowed)
+        $this->actingAs($staff)
+            ->patch(route('staff.transactions.status', $tx), ['status' => 'diproses'])
+            ->assertRedirect(route('staff.transactions.show', $tx));
+        $this->assertSame('diproses', $tx->fresh()->status);
+
+        // Backward: diproses -> diterima (blocked)
+        $this->actingAs($staff)
+            ->patch(route('staff.transactions.status', $tx), ['status' => 'diterima'])
+            ->assertSessionHasErrors('status');
+        $this->assertSame('diproses', $tx->fresh()->status);
+
+        // Forward: diproses -> siap_ambil -> selesai (allowed)
+        $this->actingAs($staff)
+            ->patch(route('staff.transactions.status', $tx), ['status' => 'siap_ambil'])
+            ->assertRedirect(route('staff.transactions.show', $tx));
+        $this->actingAs($staff)
+            ->patch(route('staff.transactions.status', $tx), ['status' => 'selesai'])
+            ->assertRedirect(route('staff.transactions.show', $tx));
+        $this->assertSame('selesai', $tx->fresh()->status);
+        $this->assertNotNull($tx->fresh()->completed_at);
+
+        // Backward from selesai -> siap_ambil (blocked)
+        $this->actingAs($staff)
+            ->patch(route('staff.transactions.status', $tx), ['status' => 'siap_ambil'])
+            ->assertSessionHasErrors('status');
+        $this->assertSame('selesai', $tx->fresh()->status);
+        $this->assertNotNull($tx->fresh()->completed_at);
+    }
+
+    public function test_payment_proof_is_required_for_qris_and_transfer_but_optional_for_cash(): void
+    {
+        Storage::fake('public');
+
+        $staff = $this->createStaff();
+        $tx = Transaction::create([
+            'invoice_code' => 'CMK-TEST-003',
+            'user_id' => $staff->id,
+            'customer_name' => 'Rina Marlina',
+            'customer_phone' => '081234567890',
+            'customer_address' => 'Jl. Test No. 3',
+            'status' => 'diterima',
+            'total_amount' => 24000,
+            'payment_status' => 'belum_lunas',
+        ]);
+
+        // QRIS without proof fails
+        $this->actingAs($staff)
+            ->post(route('staff.transactions.payment', $tx), [
+                'payment_method' => 'qris',
+            ])
+            ->assertSessionHasErrors('payment_proof');
+
+        // Transfer without proof fails
+        $this->actingAs($staff)
+            ->post(route('staff.transactions.payment', $tx), [
+                'payment_method' => 'transfer',
+            ])
+            ->assertSessionHasErrors('payment_proof');
+
+        // QRIS with proof succeeds
+        $this->actingAs($staff)
+            ->post(route('staff.transactions.payment', $tx), [
+                'payment_method' => 'qris',
+                'payment_proof' => UploadedFile::fake()->create('bukti.jpg', 100, 'image/jpeg'),
+            ])
+            ->assertRedirect(route('staff.transactions.show', $tx));
+
+        $tx->refresh();
+        $this->assertSame('lunas', $tx->payment_status);
+        $this->assertNotNull($tx->payment_proof_path);
+        Storage::disk('public')->assertExists($tx->payment_proof_path);
+
+        // Cash without proof succeeds on new unpaid transaction
+        $txCash = Transaction::create([
+            'invoice_code' => 'CMK-TEST-004',
+            'user_id' => $staff->id,
+            'customer_name' => 'Dina Sari',
+            'customer_phone' => '6281234567890',
+            'customer_address' => 'Jl. Test No. 4',
+            'status' => 'diterima',
+            'total_amount' => 16000,
+            'payment_status' => 'belum_lunas',
+        ]);
+
+        $this->actingAs($staff)
+            ->post(route('staff.transactions.payment', $txCash), [
+                'payment_method' => 'tunai',
+            ])
+            ->assertRedirect(route('staff.transactions.show', $txCash));
+
+        $this->assertSame('lunas', $txCash->fresh()->payment_status);
+    }
+
+    public function test_stock_logs_record_and_display_material_unit_even_after_deletion(): void
+    {
+        $owner = $this->createOwner();
+
+        $this->actingAs($owner)
+            ->post(route('owner.materials.store'), [
+                'name' => 'Deterjen Cair',
+                'category' => 'Deterjen',
+                'unit' => 'Liter',
+                'stock' => 10,
+                'min_stock' => 3,
+            ])
+            ->assertRedirect(route('owner.materials.index'));
+
+        $material = Material::firstOrFail();
+
+        $this->actingAs($owner)
+            ->post(route('owner.materials.adjust', $material), [
+                'type' => 'keluar',
+                'amount' => 2.5,
+                'notes' => 'Pemakaian shift pagi',
+            ])
+            ->assertRedirect(route('owner.materials.index'));
+
+        $this->actingAs($owner)
+            ->delete(route('owner.materials.destroy', $material))
+            ->assertRedirect(route('owner.materials.index'));
+
+        $this->assertSame(3, StockLog::count());
+        $this->assertTrue(StockLog::all()->every(fn ($log) => $log->unit === 'Liter'));
+
+        $response = $this->actingAs($owner)->get(route('owner.stock-logs.index'));
+        $response->assertOk();
+        $response->assertSee('+10 Liter');
+        $response->assertSee('-2.5 Liter');
+        $response->assertSee('10 Liter');
+        $response->assertSee('7.5 Liter');
+    }
+
+    public function test_customer_and_staff_name_and_phone_validation(): void
+    {
+        $staff = $this->createStaff();
+        $owner = $this->createOwner();
+        $service = $this->createService();
+
+        // Customer name with numbers or symbols fails
+        $this->actingAs($staff)
+            ->post(route('staff.transactions.store'), [
+                'customer_name' => 'Budi123',
+                'customer_phone' => '081234567890',
+                'customer_address' => 'Jl. Merdeka',
+                'items' => [['service_id' => $service->id, 'quantity' => 2]],
+            ])
+            ->assertSessionHasErrors('customer_name');
+
+        $this->actingAs($staff)
+            ->post(route('staff.transactions.store'), [
+                'customer_name' => 'Budi@Santoso!',
+                'customer_phone' => '081234567890',
+                'customer_address' => 'Jl. Merdeka',
+                'items' => [['service_id' => $service->id, 'quantity' => 2]],
+            ])
+            ->assertSessionHasErrors('customer_name');
+
+        // Customer phone not starting with 08 or 62 fails
+        $this->actingAs($staff)
+            ->post(route('staff.transactions.store'), [
+                'customer_name' => 'Budi Santoso',
+                'customer_phone' => '0215551234',
+                'customer_address' => 'Jl. Merdeka',
+                'items' => [['service_id' => $service->id, 'quantity' => 2]],
+            ])
+            ->assertSessionHasErrors('customer_phone');
+
+        // Customer phone with dashes fails
+        $this->actingAs($staff)
+            ->post(route('staff.transactions.store'), [
+                'customer_name' => 'Budi Santoso',
+                'customer_phone' => '0812-3456-7890',
+                'customer_address' => 'Jl. Merdeka',
+                'items' => [['service_id' => $service->id, 'quantity' => 2]],
+            ])
+            ->assertSessionHasErrors('customer_phone');
+
+        // Valid 08 and 62 succeed
+        $this->actingAs($staff)
+            ->post(route('staff.transactions.store'), [
+                'customer_name' => 'Budi Santoso',
+                'customer_phone' => '081234567890',
+                'customer_address' => 'Jl. Merdeka',
+                'items' => [['service_id' => $service->id, 'quantity' => 2]],
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($staff)
+            ->post(route('staff.transactions.store'), [
+                'customer_name' => 'Siti Aminah',
+                'customer_phone' => '6281234567890',
+                'customer_address' => 'Jl. Sudirman',
+                'items' => [['service_id' => $service->id, 'quantity' => 1]],
+            ])
+            ->assertSessionHasNoErrors();
+
+        // Staff validation (letters-only name & 08/62 phone)
+        $this->actingAs($owner)
+            ->post(route('owner.staff.store'), [
+                'name' => 'Staff 01',
+                'email' => 'bad@camank.id',
+                'phone' => '07123456789',
+                'password' => 'password',
+            ])
+            ->assertSessionHasErrors(['name', 'phone']);
+
+        $this->actingAs($owner)
+            ->post(route('owner.staff.store'), [
+                'name' => 'Andi Pratama',
+                'email' => 'andi@camank.id',
+                'phone' => '6281298765432',
+                'password' => 'password',
+            ])
+            ->assertSessionHasNoErrors();
+    }
+}

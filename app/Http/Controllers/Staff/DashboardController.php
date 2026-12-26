@@ -16,7 +16,7 @@ class DashboardController extends Controller
 
         $activeOrdersCount = Transaction::where('status', '!=', 'selesai')->count();
         $todayOrdersCount = Transaction::whereDate('created_at', $today)->count();
-        $readyToPickupCount = Transaction::where('status', 'siap_diambil')->count();
+        $readyToPickupCount = Transaction::where('status', 'siap_ambil')->count();
         $unpaidCount = Transaction::where('payment_status', 'belum_lunas')->count();
         $unpaidTotal = (int) Transaction::where('payment_status', 'belum_lunas')->sum('total_amount');
 

@@ -103,7 +103,12 @@
             @csrf
             <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Lengkap *</label>
-                <input type="text" name="name" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 outline-none">
+                <input type="text" name="name" required pattern="[A-Za-z\s]+"
+                       title="Nama hanya boleh berisi huruf dan spasi (tanpa angka atau simbol)"
+                       oninput="this.value = this.value.replace(/[^a-zA-Z\s]/g, '')"
+                       placeholder="Contoh: Budi Santoso"
+                       class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 outline-none">
+                <p class="text-[11px] text-slate-500 mt-1">Hanya huruf dan spasi (tanpa angka atau simbol).</p>
             </div>
             <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Email Login *</label>
@@ -111,7 +116,13 @@
             </div>
             <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor HP</label>
-                <input type="text" name="phone" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 outline-none">
+                <input type="tel" name="phone" inputmode="numeric"
+                       pattern="(08|62)[0-9]{7,13}" minlength="9" maxlength="15"
+                       title="Nomor telepon harus diawali 08 atau 62 dan hanya berisi angka (9–15 digit)"
+                       oninput="this.value = this.value.replace(/[^0-9]/g, '')"
+                       placeholder="Contoh: 081234567890 atau 6281234567890"
+                       class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 outline-none">
+                <p class="text-[11px] text-slate-500 mt-1">Diawali 08 atau 62 (hanya angka, 9–15 digit).</p>
             </div>
             <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Password Akun *</label>
@@ -146,7 +157,11 @@
             @method('PUT')
             <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Lengkap *</label>
-                <input id="edit-staff-name" type="text" name="name" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 outline-none">
+                <input id="edit-staff-name" type="text" name="name" required pattern="[A-Za-z\s]+"
+                       title="Nama hanya boleh berisi huruf dan spasi (tanpa angka atau simbol)"
+                       oninput="this.value = this.value.replace(/[^a-zA-Z\s]/g, '')"
+                       class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 outline-none">
+                <p class="text-[11px] text-slate-500 mt-1">Hanya huruf dan spasi (tanpa angka atau simbol).</p>
             </div>
             <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Email Login *</label>
@@ -154,7 +169,13 @@
             </div>
             <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor HP</label>
-                <input id="edit-staff-phone" type="text" name="phone" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 outline-none">
+                <input id="edit-staff-phone" type="tel" name="phone" inputmode="numeric"
+                       pattern="(08|62)[0-9]{7,13}" minlength="9" maxlength="15"
+                       title="Nomor telepon harus diawali 08 atau 62 dan hanya berisi angka (9–15 digit)"
+                       oninput="this.value = this.value.replace(/[^0-9]/g, '')"
+                       placeholder="Contoh: 081234567890 atau 6281234567890"
+                       class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 outline-none">
+                <p class="text-[11px] text-slate-500 mt-1">Diawali 08 atau 62 (hanya angka, 9–15 digit).</p>
             </div>
             <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Reset / Ganti Password (Opsional)</label>

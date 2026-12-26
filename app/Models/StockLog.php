@@ -13,6 +13,7 @@ class StockLog extends Model
     protected $fillable = [
         'material_id',
         'material_name',
+        'unit',
         'user_id',
         'user_name',
         'action',
@@ -39,6 +40,11 @@ class StockLog extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function unitLabel(): string
+    {
+        return $this->unit ?: ($this->material?->unit ?? '');
     }
 
     public function actionLabel(): string

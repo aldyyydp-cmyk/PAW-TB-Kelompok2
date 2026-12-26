@@ -94,7 +94,7 @@
                         @php
                             $count = $statusCounts[$key] ?? 0;
                             $pct = (int) round(($count / $totalForBar) * 100);
-                            $barColor = $key === 'siap_diambil' || $key === 'selesai' ? 'bg-emerald-500' : 'bg-blue-600';
+                            $barColor = $key === 'siap_ambil' || $key === 'selesai' ? 'bg-emerald-500' : 'bg-blue-600';
                         @endphp
                         <div>
                             <div class="flex justify-between text-xs mb-1">

@@ -45,7 +45,7 @@ class TransactionController extends Controller
         $counts = [
             'all' => Transaction::count(),
             'progress' => Transaction::where('status', '!=', 'selesai')->count(),
-            'siap_diambil' => Transaction::where('status', 'siap_diambil')->count(),
+            'siap_ambil' => Transaction::where('status', 'siap_ambil')->count(),
             'selesai' => Transaction::where('status', 'selesai')->count(),
             'belum_lunas' => Transaction::where('payment_status', 'belum_lunas')->count(),
         ];
@@ -78,8 +78,8 @@ class TransactionController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'customer_name' => ['required', 'string', 'max:120'],
-            'customer_phone' => ['required', 'string', 'max:30'],
+            'customer_name' => ['required', 'string', 'max:120', 'regex:/^[\p{L}\s]+$/u'],
+            'customer_phone' => ['required', 'string', 'max:30', 'regex:/^(08|62)[0-9]{7,13}$/'],
             'customer_address' => ['required', 'string', 'max:500'],
             'estimated_finish_at' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:500'],
@@ -88,7 +88,9 @@ class TransactionController extends Controller
             'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:1000'],
         ], [
             'customer_name.required' => 'Nama customer wajib diisi.',
+            'customer_name.regex' => 'Nama customer hanya boleh berisi huruf dan spasi (tanpa angka atau simbol).',
             'customer_phone.required' => 'Nomor HP customer wajib diisi.',
+            'customer_phone.regex' => 'Nomor telepon harus diawali dengan 08 atau 62 dan hanya berisi angka (9–15 digit).',
             'customer_address.required' => 'Alamat customer wajib diisi.',
             'items.required' => 'Pilih minimal 1 layanan untuk membuat pesanan.',
             'items.min' => 'Pilih minimal 1 layanan untuk membuat pesanan.',
@@ -174,8 +176,8 @@ class TransactionController extends Controller
     public function update(Request $request, Transaction $transaction): RedirectResponse
     {
         $validated = $request->validate([
-            'customer_name' => ['required', 'string', 'max:120'],
-            'customer_phone' => ['required', 'string', 'max:30'],
+            'customer_name' => ['required', 'string', 'max:120', 'regex:/^[\p{L}\s]+$/u'],
+            'customer_phone' => ['required', 'string', 'max:30', 'regex:/^(08|62)[0-9]{7,13}$/'],
             'customer_address' => ['required', 'string', 'max:500'],
             'estimated_finish_at' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:500'],
@@ -184,7 +186,9 @@ class TransactionController extends Controller
             'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:1000'],
         ], [
             'customer_name.required' => 'Nama customer wajib diisi.',
+            'customer_name.regex' => 'Nama customer hanya boleh berisi huruf dan spasi (tanpa angka atau simbol).',
             'customer_phone.required' => 'Nomor HP customer wajib diisi.',
+            'customer_phone.regex' => 'Nomor telepon harus diawali dengan 08 atau 62 dan hanya berisi angka (9–15 digit).',
             'customer_address.required' => 'Alamat customer wajib diisi.',
             'items.required' => 'Minimal harus ada 1 item layanan.',
         ]);
@@ -236,11 +240,25 @@ class TransactionController extends Controller
 
     public function updateStatus(Request $request, Transaction $transaction): RedirectResponse
     {
-        $validStatuses = array_keys(config('laundry.order_statuses'));
+        $statuses = config('laundry.order_statuses');
+        $validStatuses = array_keys($statuses);
 
         $validated = $request->validate([
             'status' => ['required', Rule::in($validStatuses)],
         ]);
+
+        if (! $transaction->canTransitionTo($validated['status'])) {
+            $targetLabel = $statuses[$validated['status']] ?? ucfirst($validated['status']);
+
+            return back()->withErrors([
+                'status' => "Status pesanan tidak dapat dimundurkan dari \"{$transaction->statusLabel()}\" ke \"{$targetLabel}\".",
+            ]);
+        }
+
+        if ($validated['status'] === $transaction->status) {
+            return redirect()->route('staff.transactions.show', $transaction)
+                ->with('success', 'Status cucian tetap pada "' . $transaction->statusLabel() . '".');
+        }
 
         $transaction->update([
             'status' => $validated['status'],
@@ -254,13 +272,22 @@ class TransactionController extends Controller
     public function recordPayment(Request $request, Transaction $transaction): RedirectResponse
     {
         $validMethods = array_keys(config('laundry.payment_methods'));
+        $requiresProof = in_array($request->input('payment_method'), ['qris', 'transfer'], true)
+            && empty($transaction->payment_proof_path);
 
         $validated = $request->validate([
             'payment_method' => ['required', Rule::in($validMethods)],
             'payment_description' => ['nullable', 'string', 'max:500'],
-            'payment_proof' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:4096'],
+            'payment_proof' => [
+                $requiresProof ? 'required' : 'nullable',
+                'file',
+                'mimes:jpg,jpeg,png,webp,pdf',
+                'max:4096',
+            ],
         ], [
             'payment_method.required' => 'Pilih metode pembayaran terlebih dahulu.',
+            'payment_proof.required' => 'Bukti pembayaran wajib diunggah untuk metode Transfer Bank atau QRIS.',
+            'payment_proof.file' => 'Bukti pembayaran harus berupa file yang valid.',
             'payment_proof.mimes' => 'Bukti pembayaran harus berupa gambar (JPG, PNG, WEBP) atau PDF.',
             'payment_proof.max' => 'Ukuran file bukti pembayaran maksimal 4 MB.',
         ]);
@@ -277,7 +304,7 @@ class TransactionController extends Controller
         $transaction->update([
             'payment_status' => 'lunas',
             'payment_method' => $validated['payment_method'],
-            'payment_description' => $validated['payment_description'] ?: ('Pembayaran ' . config("laundry.payment_methods.{$validated['payment_method']}")),
+            'payment_description' => ($validated['payment_description'] ?? null) ?: ('Pembayaran ' . config("laundry.payment_methods.{$validated['payment_method']}")),
             'payment_proof_path' => $proofPath,
             'paid_at' => $transaction->paid_at ?? now(),
         ]);

@@ -61,13 +61,14 @@ class MaterialController extends Controller
             StockLog::create([
                 'material_id' => $material->id,
                 'material_name' => $material->name,
+                'unit' => $material->unit,
                 'user_id' => $request->user()->id,
                 'user_name' => $request->user()->name,
                 'action' => 'tambah_bahan',
                 'quantity_change' => $material->stock,
                 'stock_before' => 0,
                 'stock_after' => $material->stock,
-                'notes' => $validated['notes'] ?: 'Penambahan item bahan baru',
+                'notes' => ($validated['notes'] ?? null) ?: 'Penambahan item bahan baru',
             ]);
         });
 
@@ -100,13 +101,14 @@ class MaterialController extends Controller
             StockLog::create([
                 'material_id' => $material->id,
                 'material_name' => $material->name,
+                'unit' => $material->unit,
                 'user_id' => $request->user()->id,
                 'user_name' => $request->user()->name,
                 'action' => abs($diff) > 0.0001 ? 'penyesuaian' : 'edit_bahan',
                 'quantity_change' => $diff,
                 'stock_before' => $before,
                 'stock_after' => $after,
-                'notes' => $validated['notes'] ?: 'Perubahan data / stok bahan',
+                'notes' => ($validated['notes'] ?? null) ?: 'Perubahan data / stok bahan',
             ]);
         });
 
@@ -143,13 +145,14 @@ class MaterialController extends Controller
             StockLog::create([
                 'material_id' => $material->id,
                 'material_name' => $material->name,
+                'unit' => $material->unit,
                 'user_id' => $request->user()->id,
                 'user_name' => $request->user()->name,
                 'action' => $validated['type'] === 'masuk' ? 'stok_masuk' : 'stok_keluar',
                 'quantity_change' => $delta,
                 'stock_before' => $before,
                 'stock_after' => $after,
-                'notes' => $validated['notes'] ?: ($validated['type'] === 'masuk' ? 'Penambahan stok masuk' : 'Pemakaian stok operasional'),
+                'notes' => ($validated['notes'] ?? null) ?: ($validated['type'] === 'masuk' ? 'Penambahan stok masuk' : 'Pemakaian stok operasional'),
             ]);
         });
 
@@ -162,6 +165,7 @@ class MaterialController extends Controller
         DB::transaction(function () use ($material, $request) {
             $stockBefore = (float) $material->stock;
             $name = $material->name;
+            $unit = $material->unit;
             $id = $material->id;
 
             $material->delete();
@@ -169,6 +173,7 @@ class MaterialController extends Controller
             StockLog::create([
                 'material_id' => null,
                 'material_name' => $name,
+                'unit' => $unit,
                 'user_id' => $request->user()->id,
                 'user_name' => $request->user()->name,
                 'action' => 'hapus_bahan',

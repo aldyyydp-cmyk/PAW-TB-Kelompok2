@@ -27,11 +27,8 @@ return [
 
     'order_statuses' => [
         'diterima' => 'Diterima',
-        'dicuci' => 'Dicuci',
-        'dikeringkan' => 'Dikeringkan',
-        'disetrika' => 'Disetrika',
-        'packing' => 'Packing',
-        'siap_diambil' => 'Siap Diambil',
+        'diproses' => 'Diproses',
+        'siap_ambil' => 'Siap Ambil',
         'selesai' => 'Selesai',
     ],
 
