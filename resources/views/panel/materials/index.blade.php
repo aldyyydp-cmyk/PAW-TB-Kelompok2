@@ -4,12 +4,10 @@
 @section('page_title', 'Kelola Stok Bahan Laundry')
 
 @section('topbar_actions')
-    @if($routePrefix === 'owner')
         <button type="button" onclick="openMaterialModal('create-material-modal')"
                 class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer">
             <span>+ Tambah Bahan</span>
         </button>
-    @endif
 @endsection
 
 @section('content')
@@ -91,7 +89,7 @@
                                 @endif
                             </td>
                             <td class="px-5 py-3.5 text-right whitespace-nowrap space-x-1.5">
-                                @if($routePrefix === 'owner')
+                                
                                 <button type="button"
                                         data-material="{{ json_encode($mat) }}"
                                         onclick="openAdjustModal(JSON.parse(this.dataset.material))"
@@ -112,11 +110,6 @@
                                         Hapus
                                     </button>
                                 </form>
-                                @else
-                                <span class="text-xs text-slate-500">
-                                    Hanya lihat
-                                </span>
-                            @endif
                             </td>
                         </tr>
                     @empty
@@ -132,7 +125,7 @@
         @endif
     </div>
 </div>
-        @if($routePrefix === 'owner')
+
         {{-- Create Material Modal --}}
         <div id="create-material-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
     <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md p-6">
@@ -315,5 +308,4 @@
     }
 </script>
 @endpush
-@endif
 @endsection
