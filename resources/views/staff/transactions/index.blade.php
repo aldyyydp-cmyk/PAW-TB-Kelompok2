@@ -133,24 +133,28 @@
                             <td class="px-5 py-3.5 text-right whitespace-nowrap space-x-1">
                                 <a href="{{ route('staff.transactions.show', $tx) }}"
                                    class="inline-block px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold">
-                                    Detail / Bayar
+                                    {{ $tx->isPaid() && $tx->isFinished() ? 'Detail' : 'Detail / Bayar' }}
                                 </a>
                                 <a href="{{ route('staff.transactions.receipt', $tx) }}"
                                    class="inline-block px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold">
                                     Struk
                                 </a>
-                                <a href="{{ route('staff.transactions.edit', $tx) }}"
-                                   class="inline-block px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 font-semibold">
-                                    Edit
-                                </a>
-                                <form method="POST" action="{{ route('staff.transactions.destroy', $tx) }}" class="inline"
-                                      onsubmit="return confirm('Hapus transaksi {{ $tx->invoice_code }}?')">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 font-semibold cursor-pointer">
-                                        Hapus
-                                    </button>
-                                </form>
+                                @if($tx->canBeEdited())
+                                    <a href="{{ route('staff.transactions.edit', $tx) }}"
+                                       class="inline-block px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 font-semibold">
+                                        Edit
+                                    </a>
+                                @endif
+                                @if($tx->canBeDeleted())
+                                    <form method="POST" action="{{ route('staff.transactions.destroy', $tx) }}" class="inline"
+                                          onsubmit="return confirm('Hapus transaksi {{ $tx->invoice_code }}?')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 font-semibold cursor-pointer">
+                                            Hapus
+                                        </button>
+                                    </form>
+                                @endif
                             </td>
                         </tr>
                     @empty

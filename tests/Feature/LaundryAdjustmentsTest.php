@@ -8,8 +8,6 @@ use App\Models\StockLog;
 use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class LaundryAdjustmentsTest extends TestCase
@@ -103,10 +101,26 @@ class LaundryAdjustmentsTest extends TestCase
             ->assertSessionHasErrors('status');
         $this->assertSame('diproses', $tx->fresh()->status);
 
-        // Forward: diproses -> siap_ambil -> selesai (allowed)
+        // Forward: diproses -> siap_ambil (allowed while unpaid)
         $this->actingAs($staff)
             ->patch(route('staff.transactions.status', $tx), ['status' => 'siap_ambil'])
             ->assertRedirect(route('staff.transactions.show', $tx));
+
+        // Transition to selesai while unpaid must be blocked
+        $this->assertNotContains('selesai', array_keys($tx->fresh()->availableStatuses()));
+        $this->actingAs($staff)
+            ->patch(route('staff.transactions.status', $tx), ['status' => 'selesai'])
+            ->assertSessionHasErrors('status');
+        $this->assertSame('siap_ambil', $tx->fresh()->status);
+
+        // Once paid, transition to selesai is allowed
+        $tx->update([
+            'payment_status' => 'lunas',
+            'payment_method' => 'tunai',
+            'payment_gateway' => 'manual',
+            'paid_at' => now(),
+        ]);
+
         $this->actingAs($staff)
             ->patch(route('staff.transactions.status', $tx), ['status' => 'selesai'])
             ->assertRedirect(route('staff.transactions.show', $tx));
@@ -121,10 +135,84 @@ class LaundryAdjustmentsTest extends TestCase
         $this->assertNotNull($tx->fresh()->completed_at);
     }
 
+    public function test_finished_order_cannot_be_edited_or_deleted_but_unpaid_finished_can_still_be_paid(): void
+    {
+        $staff = $this->createStaff();
+        $service = $this->createService();
+
+        $tx = Transaction::create([
+            'invoice_code' => 'CMK-TEST-FIN',
+            'user_id' => $staff->id,
+            'customer_name' => 'Siti Aminah',
+            'customer_phone' => '081234567890',
+            'customer_address' => 'Jl. Melati No. 10',
+            'status' => 'selesai',
+            'total_amount' => 16000,
+            'payment_status' => 'belum_lunas',
+            'completed_at' => now(),
+        ]);
+        $tx->items()->create([
+            'service_id' => $service->id,
+            'service_name' => $service->name,
+            'service_category' => $service->category,
+            'unit' => $service->unit,
+            'quantity' => 2,
+            'price_per_unit' => $service->price,
+            'subtotal' => 16000,
+        ]);
+
+        // Detail and receipt remain accessible
+        $this->actingAs($staff)
+            ->get(route('staff.transactions.show', $tx))
+            ->assertOk()
+            ->assertDontSee('Edit Pesanan');
+
+        $this->actingAs($staff)
+            ->get(route('staff.transactions.receipt', $tx))
+            ->assertOk();
+
+        // Index hides Edit and Delete buttons for finished order
+        $this->actingAs($staff)
+            ->get(route('staff.transactions.index'))
+            ->assertOk()
+            ->assertDontSee(route('staff.transactions.edit', $tx));
+
+        // Edit page, update, and delete are blocked by backend
+        $this->actingAs($staff)
+            ->get(route('staff.transactions.edit', $tx))
+            ->assertRedirect(route('staff.transactions.show', $tx))
+            ->assertSessionHasErrors('status');
+
+        $this->actingAs($staff)
+            ->put(route('staff.transactions.update', $tx), [
+                'customer_name' => 'Nama Baru',
+                'customer_phone' => '081234567890',
+                'customer_address' => 'Alamat Baru',
+                'items' => [['service_id' => $service->id, 'quantity' => 3]],
+            ])
+            ->assertRedirect(route('staff.transactions.show', $tx))
+            ->assertSessionHasErrors('status');
+
+        $this->assertSame('Siti Aminah', $tx->fresh()->customer_name);
+
+        $this->actingAs($staff)
+            ->delete(route('staff.transactions.destroy', $tx))
+            ->assertSessionHasErrors('status');
+
+        $this->assertDatabaseHas('transactions', ['id' => $tx->id]);
+
+        // Paying an existing finished + unpaid transaction is still allowed
+        $this->actingAs($staff)
+            ->post(route('staff.transactions.payment', $tx), [
+                'payment_method' => 'tunai',
+            ])
+            ->assertRedirect(route('staff.transactions.show', $tx));
+
+        $this->assertSame('lunas', $tx->fresh()->payment_status);
+    }
+
     public function test_manual_payment_only_accepts_cash_and_directs_non_cash_to_midtrans(): void
     {
-        Storage::fake('public');
-
         $staff = $this->createStaff();
         $tx = Transaction::create([
             'invoice_code' => 'CMK-TEST-003',
@@ -136,6 +224,12 @@ class LaundryAdjustmentsTest extends TestCase
             'total_amount' => 24000,
             'payment_status' => 'belum_lunas',
         ]);
+
+        // Detail page no longer shows cash proof upload input
+        $this->actingAs($staff)
+            ->get(route('staff.transactions.show', $tx))
+            ->assertOk()
+            ->assertDontSee('name="payment_proof"', false);
 
         // Manual QRIS rejected (must use Midtrans)
         $this->actingAs($staff)
@@ -151,40 +245,18 @@ class LaundryAdjustmentsTest extends TestCase
             ])
             ->assertSessionHasErrors('payment_method');
 
-        // Cash with optional proof succeeds
+        // Cash payment succeeds without proof upload
         $this->actingAs($staff)
             ->post(route('staff.transactions.payment', $tx), [
                 'payment_method' => 'tunai',
-                'payment_proof' => UploadedFile::fake()->create('bukti.jpg', 100, 'image/jpeg'),
+                'payment_description' => 'Bayar tunai di kasir',
             ])
             ->assertRedirect(route('staff.transactions.show', $tx));
 
         $tx->refresh();
         $this->assertSame('lunas', $tx->payment_status);
         $this->assertSame('manual', $tx->payment_gateway);
-        $this->assertNotNull($tx->payment_proof_path);
-        Storage::disk('public')->assertExists($tx->payment_proof_path);
-
-        // Cash without proof succeeds on new unpaid transaction
-        $txCash = Transaction::create([
-            'invoice_code' => 'CMK-TEST-004',
-            'user_id' => $staff->id,
-            'customer_name' => 'Dina Sari',
-            'customer_phone' => '6281234567890',
-            'customer_address' => 'Jl. Test No. 4',
-            'status' => 'diterima',
-            'total_amount' => 16000,
-            'payment_status' => 'belum_lunas',
-        ]);
-
-        $this->actingAs($staff)
-            ->post(route('staff.transactions.payment', $txCash), [
-                'payment_method' => 'tunai',
-            ])
-            ->assertRedirect(route('staff.transactions.show', $txCash));
-
-        $this->assertSame('lunas', $txCash->fresh()->payment_status);
-        $this->assertSame('tunai', $txCash->fresh()->payment_method);
+        $this->assertSame('tunai', $tx->payment_method);
     }
 
     public function test_stock_logs_record_and_display_material_unit_even_after_deletion(): void

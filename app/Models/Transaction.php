@@ -128,6 +128,16 @@ class Transaction extends Model
         return $this->status === 'selesai';
     }
 
+    public function canBeEdited(): bool
+    {
+        return ! $this->isFinished();
+    }
+
+    public function canBeDeleted(): bool
+    {
+        return ! $this->isFinished();
+    }
+
     public static function statusOrder(): array
     {
         return array_keys(config('laundry.order_statuses', [
@@ -148,6 +158,10 @@ class Transaction extends Model
             return false;
         }
 
+        if ($newStatus === 'selesai' && ! $this->isFinished() && ! $this->isPaid()) {
+            return false;
+        }
+
         if ($currentIndex === false) {
             return true;
         }
@@ -161,11 +175,15 @@ class Transaction extends Model
         $order = array_keys($allStatuses);
         $currentIndex = array_search($this->status, $order, true);
 
-        if ($currentIndex === false) {
-            return $allStatuses;
+        $available = $currentIndex === false
+            ? $allStatuses
+            : array_slice($allStatuses, $currentIndex, null, true);
+
+        if (! $this->isPaid() && ! $this->isFinished()) {
+            unset($available['selesai']);
         }
 
-        return array_slice($allStatuses, $currentIndex, null, true);
+        return $available;
     }
 
     public static function generateInvoiceCode(): string

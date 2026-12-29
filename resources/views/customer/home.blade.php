@@ -3,7 +3,6 @@
 @section('title', 'Camank Laundry - Layanan Kiloan, Satuan & Ekspres')
 
 @section('content')
-@section('content')
     <style>
         .hero-laundry-bg {
             position: relative;

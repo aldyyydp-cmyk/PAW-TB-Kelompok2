@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Transaction;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -116,10 +117,8 @@ class MidtransService
         ];
 
         try {
-            $response = Http::withBasicAuth($this->serverKey(), '')
-                ->acceptJson()
+            $response = $this->client(25)
                 ->asJson()
-                ->timeout(20)
                 ->post($this->snapApiUrl(), $payload);
         } catch (ConnectionException $e) {
             Log::warning('Midtrans Snap connection failed', [
@@ -128,7 +127,7 @@ class MidtransService
                 'error' => $e->getMessage(),
             ]);
 
-            throw new RuntimeException('Tidak dapat terhubung ke server Midtrans: ' . $e->getMessage());
+            throw new RuntimeException($this->formatConnectionError($e));
         }
 
         if (! $response->successful()) {
@@ -174,9 +173,7 @@ class MidtransService
         }
 
         try {
-            $response = Http::withBasicAuth($this->serverKey(), '')
-                ->acceptJson()
-                ->timeout(15)
+            $response = $this->client(25)
                 ->get($this->coreApiBaseUrl() . '/' . urlencode($gatewayOrderId) . '/status');
         } catch (ConnectionException $e) {
             Log::warning('Midtrans status check connection failed', [
@@ -184,7 +181,7 @@ class MidtransService
                 'error' => $e->getMessage(),
             ]);
 
-            throw new RuntimeException('Tidak dapat terhubung ke server Midtrans: ' . $e->getMessage());
+            throw new RuntimeException($this->formatConnectionError($e));
         }
 
         $data = $response->json();
@@ -220,9 +217,7 @@ class MidtransService
         }
 
         try {
-            $response = Http::withBasicAuth($this->serverKey(), '')
-                ->acceptJson()
-                ->timeout(10)
+            $response = $this->client(10, retry: false)
                 ->post($this->coreApiBaseUrl() . '/' . urlencode($gatewayOrderId) . '/cancel');
 
             return $response->successful();
@@ -458,5 +453,45 @@ class MidtransService
         }
 
         return $items;
+    }
+
+    /**
+     * Build preconfigured HTTP client for Midtrans API requests.
+     * Forces IPv4 resolution to prevent Windows/Laragon libcurl DNS timeouts.
+     */
+    private function client(int $timeout = 25, bool $retry = true): PendingRequest
+    {
+        $request = Http::withBasicAuth($this->serverKey(), '')
+            ->acceptJson()
+            ->connectTimeout(15)
+            ->timeout($timeout)
+            ->withOptions([
+                'force_ip_resolve' => 'v4',
+            ]);
+
+        if ($retry) {
+            $request = $request->retry(
+                2,
+                400,
+                fn (\Throwable $exception) => $exception instanceof ConnectionException,
+                throw: false,
+            );
+        }
+
+        return $request;
+    }
+
+    private function formatConnectionError(ConnectionException $e): string
+    {
+        $message = $e->getMessage();
+        if (
+            str_contains($message, 'Resolving timed out')
+            || str_contains($message, 'Could not resolve host')
+            || str_contains($message, 'cURL error 28')
+        ) {
+            return 'Gagal terhubung ke server Midtrans karena DNS/koneksi internet lambat atau timeout. Coba klik lagi beberapa saat, atau ubah DNS Windows ke 8.8.8.8 / 1.1.1.1. (' . $message . ')';
+        }
+
+        return 'Tidak dapat terhubung ke server Midtrans: ' . $message;
     }
 }

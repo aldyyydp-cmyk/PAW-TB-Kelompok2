@@ -165,8 +165,15 @@ class TransactionController extends Controller
         ]);
     }
 
-    public function edit(Transaction $transaction): View
+    public function edit(Transaction $transaction): View|RedirectResponse
     {
+        if (! $transaction->canBeEdited()) {
+            return redirect()->route('staff.transactions.show', $transaction)
+                ->withErrors([
+                    'status' => "Pesanan {$transaction->invoice_code} sudah selesai dan tidak dapat diedit lagi.",
+                ]);
+        }
+
         $transaction->load('items');
         $services = Service::where('is_active', true)
             ->orderBy('category')
@@ -182,6 +189,13 @@ class TransactionController extends Controller
 
     public function update(Request $request, Transaction $transaction, MidtransService $midtrans): RedirectResponse
     {
+        if (! $transaction->canBeEdited()) {
+            return redirect()->route('staff.transactions.show', $transaction)
+                ->withErrors([
+                    'status' => "Pesanan {$transaction->invoice_code} sudah selesai dan tidak dapat diubah lagi.",
+                ]);
+        }
+
         $validated = $request->validate([
             'customer_name' => ['required', 'string', 'max:120', 'regex:/^[\p{L}\s]+$/u'],
             'customer_phone' => ['required', 'string', 'max:30', 'regex:/^(08|62)[0-9]{7,13}$/'],
@@ -290,6 +304,12 @@ class TransactionController extends Controller
             'status' => ['required', Rule::in($validStatuses)],
         ]);
 
+        if ($validated['status'] === 'selesai' && ! $transaction->isFinished() && ! $transaction->isPaid()) {
+            return back()->withErrors([
+                'status' => 'Status pesanan tidak dapat diubah menjadi "Selesai" sebelum pembayaran LUNAS.',
+            ]);
+        }
+
         if (! $transaction->canTransitionTo($validated['status'])) {
             $targetLabel = $statuses[$validated['status']] ?? ucfirst($validated['status']);
 
@@ -323,31 +343,13 @@ class TransactionController extends Controller
         $validated = $request->validate([
             'payment_method' => ['required', Rule::in(['tunai'])],
             'payment_description' => ['nullable', 'string', 'max:500'],
-            'payment_proof' => [
-                'nullable',
-                'file',
-                'mimes:jpg,jpeg,png,webp,pdf',
-                'max:4096',
-            ],
         ], [
             'payment_method.required' => 'Pilih metode pembayaran terlebih dahulu.',
             'payment_method.in' => 'Untuk pembayaran non-tunai (QRIS, Transfer Bank / VA, E-Wallet), gunakan tab Payment Gateway Midtrans.',
-            'payment_proof.file' => 'Bukti pembayaran harus berupa file yang valid.',
-            'payment_proof.mimes' => 'Bukti pembayaran harus berupa gambar (JPG, PNG, WEBP) atau PDF.',
-            'payment_proof.max' => 'Ukuran file bukti pembayaran maksimal 4 MB.',
         ]);
 
         if (! $transaction->isPaid() && $transaction->hasActiveGatewayPayment() && $transaction->gateway_order_id) {
             $midtrans->cancelTransaction($transaction->gateway_order_id);
-        }
-
-        $proofPath = $transaction->payment_proof_path;
-
-        if ($request->hasFile('payment_proof')) {
-            if ($proofPath && Storage::disk('public')->exists($proofPath)) {
-                Storage::disk('public')->delete($proofPath);
-            }
-            $proofPath = $request->file('payment_proof')->store('payment_proofs', 'public');
         }
 
         $transaction->update([
@@ -360,7 +362,6 @@ class TransactionController extends Controller
             'payment_url' => null,
             'gateway_expired_at' => null,
             'payment_description' => ($validated['payment_description'] ?? null) ?: 'Pembayaran Tunai di kasir',
-            'payment_proof_path' => $proofPath,
             'paid_at' => $transaction->paid_at ?? now(),
         ]);
 
@@ -508,6 +509,12 @@ class TransactionController extends Controller
 
     public function destroy(Transaction $transaction, MidtransService $midtrans): RedirectResponse
     {
+        if (! $transaction->canBeDeleted()) {
+            return back()->withErrors([
+                'status' => "Pesanan {$transaction->invoice_code} sudah selesai dan tidak dapat dihapus.",
+            ]);
+        }
+
         if (! $transaction->isPaid() && $transaction->hasActiveGatewayPayment() && $transaction->gateway_order_id) {
             $midtrans->cancelTransaction($transaction->gateway_order_id);
         }

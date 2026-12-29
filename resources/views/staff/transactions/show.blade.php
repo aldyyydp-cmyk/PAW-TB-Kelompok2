@@ -75,15 +75,47 @@
                         </button>
                     </form>
                     <p class="text-[11px] text-slate-500">Status hanya dapat maju ke tahap berikutnya dan tidak dapat dikembalikan ke tahap sebelumnya.</p>
+                    @if(! $transaction->isPaid())
+                        <p class="text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                            Status <strong>"Selesai"</strong> hanya dapat dipilih setelah pembayaran berstatus <strong>LUNAS</strong>.
+                        </p>
+                    @endif
+                @endif
+            </div>
+
+            {{-- Riwayat Transaksi --}}
+            <div class="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-slate-600">
+                <div>
+                    <span class="text-slate-400">Dicatat masuk:</span>
+                    <span class="font-semibold text-slate-700">{{ $transaction->created_at->format('d M Y, H:i') }}</span>
+                    @if($transaction->staff)
+                        <span class="text-slate-400">({{ $transaction->staff->name }})</span>
+                    @endif
+                </div>
+                <div>
+                    <span class="text-slate-400">Waktu lunas:</span>
+                    <span class="font-semibold {{ $transaction->paid_at ? 'text-emerald-700' : 'text-slate-500' }}">
+                        {{ $transaction->paid_at?->format('d M Y, H:i') ?? 'Belum lunas' }}
+                    </span>
+                </div>
+                @if($transaction->completed_at)
+                    <div>
+                        <span class="text-slate-400">Waktu selesai:</span>
+                        <span class="font-semibold text-slate-700">{{ $transaction->completed_at->format('d M Y, H:i') }}</span>
+                    </div>
                 @endif
             </div>
         </div>
 
         {{-- Customer Info & Item List --}}
         <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-5">
-            <div class="flex items-center justify-between">
+            <div class="flex items-center justify-between gap-2">
                 <h3 class="text-sm font-bold text-slate-900">Data Customer & Rincian Layanan</h3>
-                <a href="{{ route('staff.transactions.edit', $transaction) }}" class="text-xs font-semibold text-blue-600 hover:underline">Edit Pesanan</a>
+                @if($transaction->canBeEdited())
+                    <a href="{{ route('staff.transactions.edit', $transaction) }}" class="text-xs font-semibold text-blue-600 hover:underline">Edit Pesanan</a>
+                @else
+                    <span class="text-[11px] font-medium text-slate-400">Terkunci (pesanan selesai)</span>
+                @endif
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl bg-slate-50 border border-slate-200/80 p-4 text-xs">
@@ -208,7 +240,7 @@
                 @endif
 
                 @if(! $transaction->isPaidViaGateway())
-                    <form method="POST" action="{{ route('staff.transactions.payment', $transaction) }}" enctype="multipart/form-data" class="space-y-4 pt-2 border-t border-slate-100">
+                    <form method="POST" action="{{ route('staff.transactions.payment', $transaction) }}" class="space-y-4 pt-2 border-t border-slate-100">
                         @csrf
                         <input type="hidden" name="payment_method" value="tunai">
                         <p class="text-xs font-semibold text-slate-700">Perbarui Catatan Pembayaran Tunai</p>
@@ -217,13 +249,6 @@
                             <textarea name="payment_description" rows="2"
                                       placeholder="Contoh: Bayar tunai di kasir"
                                       class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 outline-none">{{ old('payment_description', $transaction->payment_description) }}</textarea>
-                        </div>
-                        <div>
-                            <label for="payment_proof" class="block text-xs font-semibold text-slate-700 mb-1">
-                                Upload Bukti / Struk Kasir <span class="text-slate-400 font-normal">(Opsional)</span>
-                            </label>
-                            <input id="payment_proof" type="file" name="payment_proof" accept=".jpg,.jpeg,.png,.webp,.pdf"
-                                   class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-blue-50 file:text-blue-700 file:font-semibold hover:file:bg-blue-100">
                         </div>
                         <button type="submit"
                                 class="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer">
@@ -377,7 +402,7 @@ MIDTRANS_IS_PRODUCTION=false</pre>
 
                 {{-- Panel: Tunai Manual --}}
                 <div id="tab-panel-tunai" class="hidden space-y-4">
-                    <form method="POST" action="{{ route('staff.transactions.payment', $transaction) }}" enctype="multipart/form-data" class="space-y-4">
+                    <form method="POST" action="{{ route('staff.transactions.payment', $transaction) }}" class="space-y-4">
                         @csrf
                         <input type="hidden" name="payment_method" value="tunai">
 
@@ -393,18 +418,6 @@ MIDTRANS_IS_PRODUCTION=false</pre>
                             <textarea name="payment_description" rows="2"
                                       placeholder="Contoh: Bayar tunai di kasir, uang pas"
                                       class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 outline-none">{{ old('payment_description', $transaction->payment_description) }}</textarea>
-                        </div>
-
-                        <div>
-                            <label for="payment_proof" class="block text-xs font-semibold text-slate-700 mb-1">
-                                Upload Bukti / Foto Nota <span class="text-slate-400 font-normal">(Opsional untuk Tunai)</span>
-                            </label>
-                            <input id="payment_proof" type="file" name="payment_proof" accept=".jpg,.jpeg,.png,.webp,.pdf"
-                                   class="w-full rounded-xl border @error('payment_proof') border-rose-400 @else border-slate-300 @enderror px-3 py-2 text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-blue-50 file:text-blue-700 file:font-semibold hover:file:bg-blue-100">
-                            <p class="text-[11px] text-slate-500 mt-1">Format JPG, PNG, WEBP, atau PDF (maks. 4 MB).</p>
-                            @error('payment_proof')
-                                <p class="text-[11px] font-semibold text-rose-600 mt-1">{{ $message }}</p>
-                            @enderror
                         </div>
 
                         <button type="submit"
