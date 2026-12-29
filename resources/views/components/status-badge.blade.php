@@ -18,6 +18,6 @@
     };
 @endphp
 
-<span {{ $attributes->merge(['class' => "inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide border uppercase {$classes}"]) }}>
+<span {{ $attributes->merge(['class' => "inline-flex items-center whitespace-nowrap shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide border uppercase {$classes}"]) }}>
     {{ $label }}
 </span>

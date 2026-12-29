@@ -91,7 +91,17 @@
                                 <x-status-badge type="order" :value="$tx->status" />
                             </td>
                             <td class="px-5 py-3.5">
-                                <span class="font-semibold text-slate-800">{{ $tx->paymentMethodLabel() }}</span>
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="font-semibold text-slate-800">{{ $tx->paymentMethodLabel() }}</span>
+                                    @if($tx->isPaidViaGateway())
+                                        <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-700 text-[10px] font-bold uppercase">
+                                            Midtrans
+                                        </span>
+                                    @endif
+                                </div>
+                                @if($tx->gateway_order_id && $tx->isPaidViaGateway())
+                                    <p class="font-mono text-[10px] text-slate-400">{{ $tx->gateway_order_id }}</p>
+                                @endif
                                 @if($tx->payment_description)
                                     <p class="text-[11px] text-slate-500 max-w-xs truncate" title="{{ $tx->payment_description }}">
                                         {{ $tx->payment_description }}

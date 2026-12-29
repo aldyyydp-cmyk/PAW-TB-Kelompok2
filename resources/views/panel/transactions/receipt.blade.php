@@ -84,9 +84,15 @@
         <div class="flex justify-between items-center pt-1">
             <span class="text-slate-500">Status Pembayaran</span>
             <span class="font-bold {{ $transaction->isPaid() ? 'text-emerald-700' : 'text-rose-600' }}">
-                {{ $transaction->isPaid() ? 'LUNAS (' . $transaction->paymentMethodLabel() . ')' : 'BELUM LUNAS' }}
+                {{ $transaction->isPaid() ? 'LUNAS (' . $transaction->paymentMethodLabel() . ($transaction->isPaidViaGateway() ? ' - Midtrans' : '') . ')' : 'BELUM LUNAS' }}
             </span>
         </div>
+        @if($transaction->gateway_order_id && $transaction->isPaidViaGateway())
+            <div class="flex justify-between items-center gap-4">
+                <span class="text-slate-500">Ref Gateway</span>
+                <span class="font-mono text-[11px] text-slate-700">{{ $transaction->gateway_order_id }}</span>
+            </div>
+        @endif
         @if($transaction->payment_description)
             <div class="flex justify-between items-start gap-4">
                 <span class="text-slate-500">Ket. Pembayaran</span>

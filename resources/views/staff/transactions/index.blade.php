@@ -119,8 +119,15 @@
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap">
                                 <p class="font-bold text-slate-900">Rp {{ number_format($tx->total_amount, 0, ',', '.') }}</p>
-                                <div class="mt-1">
+                                <div class="mt-1 flex flex-wrap items-center gap-1">
                                     <x-status-badge type="payment" :value="$tx->payment_status" />
+                                    @if($tx->isPaid() && $tx->payment_method)
+                                        <span class="text-[10px] font-semibold text-slate-500">
+                                            {{ $tx->paymentMethodLabel() }}{{ $tx->isPaidViaGateway() ? ' · Midtrans' : '' }}
+                                        </span>
+                                    @elseif($tx->hasActiveGatewayPayment())
+                                        <span class="text-[10px] font-semibold text-amber-700">Midtrans Pending</span>
+                                    @endif
                                 </div>
                             </td>
                             <td class="px-5 py-3.5 text-right whitespace-nowrap space-x-1">

@@ -21,6 +21,15 @@ class Transaction extends Model
         'total_amount',
         'payment_status',
         'payment_method',
+        'payment_gateway',
+        'payment_channel',
+        'gateway_order_id',
+        'gateway_transaction_id',
+        'gateway_status',
+        'snap_token',
+        'payment_url',
+        'gateway_expired_at',
+        'gateway_payload',
         'payment_description',
         'payment_proof_path',
         'paid_at',
@@ -34,6 +43,8 @@ class Transaction extends Model
         return [
             'total_amount' => 'integer',
             'paid_at' => 'datetime',
+            'gateway_expired_at' => 'datetime',
+            'gateway_payload' => 'array',
             'estimated_finish_at' => 'datetime',
             'completed_at' => 'datetime',
         ];
@@ -66,6 +77,50 @@ class Transaction extends Model
     public function isPaid(): bool
     {
         return $this->payment_status === 'lunas';
+    }
+
+    public function isPaidViaGateway(): bool
+    {
+        return $this->isPaid() && $this->payment_gateway === 'midtrans';
+    }
+
+    public function hasActiveGatewayPayment(): bool
+    {
+        if ($this->isPaid() || empty($this->snap_token)) {
+            return false;
+        }
+
+        if (in_array($this->gateway_status, ['expire', 'cancel', 'deny', 'failure'], true)) {
+            return false;
+        }
+
+        if ($this->gateway_expired_at && $this->gateway_expired_at->isPast()) {
+            return false;
+        }
+
+        return true;
+    }
+
+    public function gatewayStatusLabel(): string
+    {
+        return match ($this->gateway_status) {
+            'pending' => 'Menunggu Pembayaran',
+            'settlement', 'capture' => 'Berhasil / Lunas',
+            'expire' => 'Kedaluwarsa',
+            'cancel' => 'Dibatalkan',
+            'deny' => 'Ditolak',
+            'failure' => 'Gagal',
+            default => $this->gateway_status ? ucfirst($this->gateway_status) : '-',
+        };
+    }
+
+    public function paymentChannelLabel(): string
+    {
+        if (! $this->payment_channel) {
+            return '';
+        }
+
+        return strtoupper(str_replace('_', ' ', $this->payment_channel));
     }
 
     public function isFinished(): bool

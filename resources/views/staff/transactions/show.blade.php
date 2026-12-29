@@ -145,22 +145,44 @@
         </div>
     </div>
 
-    {{-- Right Column: Pendataan Pembayaran --}}
+    {{-- Right Column: Pendataan Pembayaran (Hybrid: Tunai + Midtrans) --}}
     <div class="lg:col-span-5">
         <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-5">
-            <div class="flex items-center justify-between">
+            <div class="flex items-start justify-between gap-3">
                 <div>
-                    <h3 class="text-sm font-bold text-slate-900">Pendataan Pembayaran</h3>
-                    <p class="text-xs text-slate-500 mt-0.5">Ubah status menjadi Lunas agar otomatis masuk laporan transaksi.</p>
+                    <h3 class="text-sm font-bold text-slate-900">Pembayaran Transaksi</h3>
+                    <p class="text-xs text-slate-500 mt-0.5">Skema hybrid khusus staff: <strong>Tunai</strong> di kasir atau <strong>Non-Tunai</strong> via Midtrans.</p>
                 </div>
                 <x-status-badge type="payment" :value="$transaction->payment_status" />
             </div>
 
             @if($transaction->isPaid())
                 <div class="rounded-xl border border-emerald-200 bg-emerald-50/80 p-4 space-y-2 text-xs">
-                    <p class="font-bold text-emerald-800">Pembayaran Sudah Lunas</p>
-                    <p class="text-emerald-700">Metode: <strong>{{ $transaction->paymentMethodLabel() }}</strong></p>
+                    <div class="flex items-center justify-between gap-2">
+                        <p class="font-bold text-emerald-800">Pembayaran Sudah Lunas</p>
+                        @if($transaction->isPaidViaGateway())
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold uppercase tracking-wide">
+                                Midtrans
+                            </span>
+                        @else
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold uppercase tracking-wide">
+                                Kasir / Manual
+                            </span>
+                        @endif
+                    </div>
+                    <p class="text-emerald-700">
+                        Metode: <strong>{{ $transaction->paymentMethodLabel() }}</strong>
+                        @if($transaction->payment_channel)
+                            <span class="text-emerald-600">({{ $transaction->paymentChannelLabel() }})</span>
+                        @endif
+                    </p>
                     <p class="text-emerald-700">Waktu Lunas: {{ $transaction->paid_at?->format('d M Y, H:i') }}</p>
+                    @if($transaction->gateway_order_id)
+                        <p class="text-emerald-700">Ref Gateway: <span class="font-mono font-semibold">{{ $transaction->gateway_order_id }}</span></p>
+                    @endif
+                    @if($transaction->gateway_transaction_id)
+                        <p class="text-emerald-700">ID Transaksi Midtrans: <span class="font-mono text-[11px]">{{ $transaction->gateway_transaction_id }}</span></p>
+                    @endif
                     @if($transaction->payment_description)
                         <p class="text-emerald-800 pt-1 border-t border-emerald-200/70">
                             <strong>Deskripsi:</strong> {{ $transaction->payment_description }}
@@ -184,97 +206,310 @@
                         @endif
                     </div>
                 @endif
-            @endif
 
-            <form method="POST" action="{{ route('staff.transactions.payment', $transaction) }}" enctype="multipart/form-data" class="space-y-4">
-                @csrf
-                <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-2">Pilih Metode Pembayaran *</label>
-                    <div class="grid grid-cols-3 gap-2">
-                        @foreach($paymentMethods as $mKey => $mLabel)
-                            <label class="cursor-pointer">
-                                <input type="radio" name="payment_method" value="{{ $mKey }}"
-                                       @checked(old('payment_method', $transaction->payment_method ?? 'tunai') === $mKey)
-                                       onchange="toggleProofHint(this.value)"
-                                       class="peer sr-only">
-                                <div class="rounded-xl border border-slate-200 peer-checked:border-blue-600 peer-checked:bg-blue-50 peer-checked:text-blue-700 px-3 py-2.5 text-center text-xs font-semibold text-slate-700 transition-colors">
-                                    {{ $mLabel }}
-                                </div>
+                @if(! $transaction->isPaidViaGateway())
+                    <form method="POST" action="{{ route('staff.transactions.payment', $transaction) }}" enctype="multipart/form-data" class="space-y-4 pt-2 border-t border-slate-100">
+                        @csrf
+                        <input type="hidden" name="payment_method" value="tunai">
+                        <p class="text-xs font-semibold text-slate-700">Perbarui Catatan Pembayaran Tunai</p>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Deskripsi Pembayaran</label>
+                            <textarea name="payment_description" rows="2"
+                                      placeholder="Contoh: Bayar tunai di kasir"
+                                      class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 outline-none">{{ old('payment_description', $transaction->payment_description) }}</textarea>
+                        </div>
+                        <div>
+                            <label for="payment_proof" class="block text-xs font-semibold text-slate-700 mb-1">
+                                Upload Bukti / Struk Kasir <span class="text-slate-400 font-normal">(Opsional)</span>
                             </label>
-                        @endforeach
+                            <input id="payment_proof" type="file" name="payment_proof" accept=".jpg,.jpeg,.png,.webp,.pdf"
+                                   class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-blue-50 file:text-blue-700 file:font-semibold hover:file:bg-blue-100">
+                        </div>
+                        <button type="submit"
+                                class="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer">
+                            Perbarui Data Pembayaran
+                        </button>
+                    </form>
+                @else
+                    <p class="text-[11px] text-slate-500 text-center">
+                        Pembayaran telah diverifikasi otomatis oleh Midtrans dan terkunci untuk keamanan laporan.
+                    </p>
+                @endif
+            @else
+                {{-- Unpaid: Hybrid Payment Tabs --}}
+                @php
+                    $defaultTab = (session('open_midtrans') || $errors->has('midtrans') || $transaction->hasActiveGatewayPayment() || in_array($transaction->gateway_status, ['pending', 'expire', 'cancel', 'deny', 'failure'], true))
+                        ? 'midtrans'
+                        : 'tunai';
+                @endphp
+
+                <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200/80">
+                    <button type="button" id="tab-btn-midtrans" onclick="switchPaymentTab('midtrans')"
+                            class="py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer">
+                        Non-Tunai (Midtrans)
+                    </button>
+                    <button type="button" id="tab-btn-tunai" onclick="switchPaymentTab('tunai')"
+                            class="py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer">
+                        Tunai (Kasir)
+                    </button>
+                </div>
+
+                {{-- Panel: Midtrans --}}
+                <div id="tab-panel-midtrans" class="space-y-4">
+                    <div class="rounded-xl border border-blue-200/80 bg-blue-50/70 p-4 space-y-2 text-xs">
+                        <div class="flex items-center justify-between gap-2">
+                            <p class="font-bold text-blue-900">Payment Gateway Midtrans</p>
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide {{ $midtransIsProduction ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">
+                                {{ $midtransIsProduction ? 'Production' : 'Sandbox' }}
+                            </span>
+                        </div>
+                        <p class="text-blue-800 leading-relaxed">
+                            Mendukung <strong>QRIS</strong>, <strong>Virtual Account</strong> (BCA, BNI, BRI, Mandiri, Permata), <strong>E-Wallet</strong> (GoPay, ShopeePay), dan kartu. Status berubah <strong>LUNAS otomatis</strong> setelah pembayaran berhasil.
+                        </p>
                     </div>
+
+                    @if(! $midtransConfigured)
+                        <div class="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900 space-y-1.5">
+                            <p class="font-bold">Midtrans belum dikonfigurasi</p>
+                            <p>Lengkapi kredensial Sandbox/Production berikut di file <code class="font-mono bg-amber-100 px-1 py-0.5 rounded">.env</code>:</p>
+                            <pre class="mt-1 rounded-lg bg-amber-100/80 p-2.5 text-[11px] font-mono overflow-x-auto">MIDTRANS_CLIENT_KEY=...
+MIDTRANS_SERVER_KEY=...
+MIDTRANS_IS_PRODUCTION=false</pre>
+                        </div>
+                    @else
+                        @if($transaction->gateway_order_id)
+                            <div class="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs space-y-1.5">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-slate-500">Status Gateway</span>
+                                    @php
+                                        $gwBadge = match ($transaction->gateway_status) {
+                                            'pending' => 'bg-amber-100 text-amber-800 border-amber-200',
+                                            'settlement', 'capture' => 'bg-emerald-100 text-emerald-800 border-emerald-200',
+                                            'expire', 'cancel', 'deny', 'failure' => 'bg-rose-100 text-rose-700 border-rose-200',
+                                            default => 'bg-slate-100 text-slate-700 border-slate-200',
+                                        };
+                                    @endphp
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase {{ $gwBadge }}">
+                                        {{ $transaction->gatewayStatusLabel() }}
+                                    </span>
+                                </div>
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-slate-500">Order ID Midtrans</span>
+                                    <span class="font-mono font-semibold text-slate-800 text-[11px]">{{ $transaction->gateway_order_id }}</span>
+                                </div>
+                                @if($transaction->gateway_expired_at && $transaction->hasActiveGatewayPayment())
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-slate-500">Batas Waktu</span>
+                                        <span class="font-semibold text-slate-700">{{ $transaction->gateway_expired_at->format('d M Y, H:i') }}</span>
+                                    </div>
+                                @endif
+                            </div>
+                        @endif
+
+                        <div id="midtrans-feedback" class="hidden rounded-xl border px-3.5 py-2.5 text-xs font-medium"></div>
+
+                        @if($transaction->hasActiveGatewayPayment())
+                            <div class="space-y-2.5">
+                                <button type="button" id="btn-open-snap"
+                                        onclick="openSnapPopup(@js($transaction->snap_token))"
+                                        class="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-xs transition-colors cursor-pointer">
+                                    Buka Popup Pembayaran Midtrans
+                                </button>
+
+                                @if($transaction->payment_url)
+                                    <a href="{{ $transaction->payment_url }}" target="_blank" rel="noopener"
+                                       class="w-full inline-flex items-center justify-center py-2 px-4 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition-colors">
+                                        Buka Halaman Pembayaran di Tab Baru &nearr;
+                                    </a>
+                                @endif
+
+                                <div class="grid grid-cols-2 gap-2">
+                                    <form method="POST" action="{{ route('staff.transactions.midtrans.sync', $transaction) }}">
+                                        @csrf
+                                        <button type="submit"
+                                                class="w-full py-2 px-3 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold cursor-pointer">
+                                            Cek Status
+                                        </button>
+                                    </form>
+                                    <form method="POST" action="{{ route('staff.transactions.midtrans.cancel', $transaction) }}"
+                                          onsubmit="return confirm('Batalkan tagihan Midtrans ini?')">
+                                        @csrf
+                                        <button type="submit"
+                                                class="w-full py-2 px-3 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold cursor-pointer">
+                                            Batalkan Tagihan
+                                        </button>
+                                    </form>
+                                </div>
+
+                                <form method="POST" action="{{ route('staff.transactions.midtrans.create', $transaction) }}"
+                                      onsubmit="return confirm('Buat ulang tagihan Midtrans baru? Tagihan lama akan dibatalkan.')">
+                                    @csrf
+                                    <input type="hidden" name="regenerate" value="1">
+                                    <button type="submit"
+                                            class="w-full py-1.5 px-3 rounded-lg text-[11px] font-semibold text-slate-500 hover:text-slate-800 hover:bg-slate-100 cursor-pointer">
+                                        Buat Ulang Order ID / Token Baru
+                                    </button>
+                                </form>
+                            </div>
+                        @else
+                            <div class="space-y-2.5">
+                                <form method="POST" action="{{ route('staff.transactions.midtrans.create', $transaction) }}">
+                                    @csrf
+                                    <input type="hidden" name="regenerate" value="1">
+                                    <button type="submit"
+                                            class="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-xs transition-colors cursor-pointer">
+                                        {{ $transaction->gateway_order_id ? 'Buat Tagihan Midtrans Baru' : 'Buat Tagihan Midtrans (Rp ' . number_format($transaction->total_amount, 0, ',', '.') . ')' }}
+                                    </button>
+                                </form>
+                                @if($transaction->gateway_order_id && $transaction->gateway_status === 'pending')
+                                    <form method="POST" action="{{ route('staff.transactions.midtrans.sync', $transaction) }}">
+                                        @csrf
+                                        <button type="submit"
+                                                class="w-full py-2 px-3 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold cursor-pointer">
+                                            Cek Status Pembayaran Sebelumnya
+                                        </button>
+                                    </form>
+                                @endif
+                            </div>
+                        @endif
+                    @endif
                 </div>
 
-                <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Deskripsi Pembayaran</label>
-                    <textarea name="payment_description" rows="2"
-                              placeholder="Contoh: Transfer BCA a.n. Rina / QRIS berhasil / Bayar tunai di kasir"
-                              class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 outline-none">{{ old('payment_description', $transaction->payment_description) }}</textarea>
-                </div>
+                {{-- Panel: Tunai Manual --}}
+                <div id="tab-panel-tunai" class="hidden space-y-4">
+                    <form method="POST" action="{{ route('staff.transactions.payment', $transaction) }}" enctype="multipart/form-data" class="space-y-4">
+                        @csrf
+                        <input type="hidden" name="payment_method" value="tunai">
 
-                <div>
-                    <label for="payment_proof" class="block text-xs font-semibold text-slate-700 mb-1">
-                        Upload Bukti Pembayaran
-                        <span id="proof-required-mark" class="text-rose-600 hidden">*</span>
-                        <span id="proof-label-note" class="text-slate-400 font-normal">(Opsional untuk Tunai, wajib untuk Transfer / QRIS)</span>
-                    </label>
-                    <input id="payment_proof" type="file" name="payment_proof" accept=".jpg,.jpeg,.png,.webp,.pdf"
-                           data-has-proof="{{ $transaction->payment_proof_path ? '1' : '0' }}"
-                           class="w-full rounded-xl border @error('payment_proof') border-rose-400 @else border-slate-300 @enderror px-3 py-2 text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-blue-50 file:text-blue-700 file:font-semibold hover:file:bg-blue-100">
-                    <p id="proof-hint" class="text-[11px] text-slate-500 mt-1">Format JPG, PNG, WEBP, atau PDF (maks. 4 MB).</p>
-                    @error('payment_proof')
-                        <p class="text-[11px] font-semibold text-rose-600 mt-1">{{ $message }}</p>
-                    @enderror
-                </div>
+                        <div class="rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-3.5 text-xs text-emerald-900">
+                            Gunakan menu ini hanya jika pelanggan membayar <strong>uang tunai (cash)</strong> langsung kepada staff di kasir.
+                            @if($transaction->hasActiveGatewayPayment())
+                                <span class="block mt-1 font-semibold text-amber-800">Catatan: Tagihan Midtrans aktif akan dibatalkan otomatis jika Anda menandai lunas tunai.</span>
+                            @endif
+                        </div>
 
-                <button type="submit"
-                        class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-xs transition-colors cursor-pointer">
-                    {{ $transaction->isPaid() ? 'Perbarui Data Pembayaran' : 'Tandai Lunas & Masuk Laporan' }}
-                </button>
-            </form>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Deskripsi Pembayaran</label>
+                            <textarea name="payment_description" rows="2"
+                                      placeholder="Contoh: Bayar tunai di kasir, uang pas"
+                                      class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 outline-none">{{ old('payment_description', $transaction->payment_description) }}</textarea>
+                        </div>
+
+                        <div>
+                            <label for="payment_proof" class="block text-xs font-semibold text-slate-700 mb-1">
+                                Upload Bukti / Foto Nota <span class="text-slate-400 font-normal">(Opsional untuk Tunai)</span>
+                            </label>
+                            <input id="payment_proof" type="file" name="payment_proof" accept=".jpg,.jpeg,.png,.webp,.pdf"
+                                   class="w-full rounded-xl border @error('payment_proof') border-rose-400 @else border-slate-300 @enderror px-3 py-2 text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-blue-50 file:text-blue-700 file:font-semibold hover:file:bg-blue-100">
+                            <p class="text-[11px] text-slate-500 mt-1">Format JPG, PNG, WEBP, atau PDF (maks. 4 MB).</p>
+                            @error('payment_proof')
+                                <p class="text-[11px] font-semibold text-rose-600 mt-1">{{ $message }}</p>
+                            @enderror
+                        </div>
+
+                        <button type="submit"
+                                class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-xs transition-colors cursor-pointer">
+                            Tandai Lunas Tunai & Masuk Laporan
+                        </button>
+                    </form>
+                </div>
+            @endif
         </div>
     </div>
 </div>
 
 @push('scripts')
+@if(! $transaction->isPaid() && $midtransConfigured)
+    <script src="{{ $midtransSnapJsUrl }}" data-client-key="{{ $midtransClientKey }}"></script>
+@endif
 <script>
-    function toggleProofHint(method) {
-        const input = document.getElementById('payment_proof');
-        const hint = document.getElementById('proof-hint');
-        const mark = document.getElementById('proof-required-mark');
-        const labelNote = document.getElementById('proof-label-note');
-        const hasProof = input.dataset.hasProof === '1';
-        const isNonCash = method === 'transfer' || method === 'qris';
+    function switchPaymentTab(tab) {
+        const midtransBtn = document.getElementById('tab-btn-midtrans');
+        const tunaiBtn = document.getElementById('tab-btn-tunai');
+        const midtransPanel = document.getElementById('tab-panel-midtrans');
+        const tunaiPanel = document.getElementById('tab-panel-tunai');
 
-        if (isNonCash && !hasProof) {
-            input.required = true;
-            mark.classList.remove('hidden');
-            labelNote.textContent = '(Wajib diunggah untuk ' + (method === 'qris' ? 'QRIS' : 'Transfer Bank') + ')';
-            labelNote.className = 'text-rose-600 font-semibold';
-            hint.textContent = 'Wajib mengunggah bukti pembayaran ' + method.toUpperCase() + ' (JPG, PNG, WEBP, atau PDF, maks. 4 MB).';
-            hint.className = 'text-[11px] text-rose-600 font-medium mt-1';
-        } else if (isNonCash && hasProof) {
-            input.required = false;
-            mark.classList.add('hidden');
-            labelNote.textContent = '(Bukti sudah terunggah, unggah ulang jika ingin mengganti)';
-            labelNote.className = 'text-emerald-600 font-normal';
-            hint.textContent = 'Bukti pembayaran sebelumnya sudah tersimpan. Format JPG, PNG, WEBP, atau PDF (maks. 4 MB).';
-            hint.className = 'text-[11px] text-slate-500 mt-1';
+        if (!midtransBtn || !tunaiBtn) return;
+
+        const activeClass = 'py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer bg-white text-blue-700 shadow-2xs';
+        const inactiveClass = 'py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer text-slate-600 hover:text-slate-900';
+
+        if (tab === 'midtrans') {
+            midtransBtn.className = activeClass;
+            tunaiBtn.className = inactiveClass;
+            midtransPanel.classList.remove('hidden');
+            tunaiPanel.classList.add('hidden');
         } else {
-            input.required = false;
-            mark.classList.add('hidden');
-            labelNote.textContent = '(Opsional untuk Tunai)';
-            labelNote.className = 'text-slate-400 font-normal';
-            hint.textContent = 'Untuk pembayaran tunai, upload bukti bersifat opsional (maks. 4 MB).';
-            hint.className = 'text-[11px] text-slate-500 mt-1';
+            tunaiBtn.className = activeClass;
+            midtransBtn.className = inactiveClass;
+            tunaiPanel.classList.remove('hidden');
+            midtransPanel.classList.add('hidden');
         }
     }
 
-    document.addEventListener('DOMContentLoaded', () => {
-        const checked = document.querySelector('input[name="payment_method"]:checked');
-        if (checked) {
-            toggleProofHint(checked.value);
+    function showMidtransFeedback(message, type) {
+        const box = document.getElementById('midtrans-feedback');
+        if (!box) return;
+        const styles = {
+            info: 'border-blue-200 bg-blue-50 text-blue-800',
+            success: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+            error: 'border-rose-200 bg-rose-50 text-rose-800',
+        };
+        box.className = 'rounded-xl border px-3.5 py-2.5 text-xs font-medium ' + (styles[type] || styles.info);
+        box.textContent = message;
+    }
+
+    async function syncMidtransStatus() {
+        showMidtransFeedback('Memeriksa status pembayaran ke Midtrans...', 'info');
+        try {
+            const response = await fetch(@js(route('staff.transactions.midtrans.sync', $transaction)), {
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': @js(csrf_token()),
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                },
+            });
+            const data = await response.json();
+            if (!response.ok) {
+                showMidtransFeedback(data.message || 'Gagal memeriksa status pembayaran.', 'error');
+                return;
+            }
+            showMidtransFeedback(data.message || 'Status diperbarui.', data.is_paid ? 'success' : 'info');
+            setTimeout(() => window.location.reload(), 800);
+        } catch (err) {
+            showMidtransFeedback('Tidak dapat terhubung ke server untuk memeriksa status.', 'error');
         }
+    }
+
+    function openSnapPopup(snapToken) {
+        if (typeof window.snap === 'undefined') {
+            showMidtransFeedback('Skrip Midtrans Snap gagal dimuat. Gunakan tombol "Buka Halaman Pembayaran di Tab Baru".', 'error');
+            return;
+        }
+        window.snap.pay(snapToken, {
+            onSuccess: function () {
+                syncMidtransStatus();
+            },
+            onPending: function () {
+                syncMidtransStatus();
+            },
+            onError: function () {
+                showMidtransFeedback('Pembayaran gagal atau ditolak. Silakan cek status atau buat tagihan baru.', 'error');
+            },
+            onClose: function () {
+                showMidtransFeedback('Popup ditutup. Klik "Buka Popup Pembayaran Midtrans" untuk melanjutkan atau "Cek Status" jika sudah dibayar.', 'info');
+            },
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        @if(! $transaction->isPaid())
+            switchPaymentTab(@js($defaultTab));
+            @if(session('open_midtrans') && $midtransConfigured && $transaction->hasActiveGatewayPayment())
+                openSnapPopup(@js($transaction->snap_token));
+            @endif
+        @endif
     });
 </script>
 @endpush

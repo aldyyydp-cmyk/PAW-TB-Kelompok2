@@ -5,8 +5,8 @@ return [
         'name' => 'Camank Laundry',
         'tagline' => 'Bersih, Wangi, Tepat Waktu untuk Kebutuhan Harian Anda',
         'address' => 'Jl. Lb. Bulus III No.13, RT.8/RW.4, Cilandak Bar., Kec. Cilandak, Kota Jakarta Selatan, Daerah Khusus Ibukota Jakarta 12430',
-        'phone' => '0895-3456-61861',
-        'whatsapp' => '62895345661861',
+        'phone' => '0895-3252-61861',
+        'whatsapp' => '62895325261861',
         'email' => 'halo@camanklaundry.id',
         'hours' => 'Senin – Minggu, 07.00 – 21.00 WIB',
         'map_embed_query' => 'Jl. Lb. Bulus III No.13, RT.8/RW.4',
@@ -34,8 +34,10 @@ return [
 
     'payment_methods' => [
         'tunai' => 'Tunai',
-        'transfer' => 'Transfer Bank',
         'qris' => 'QRIS',
+        'transfer' => 'Transfer Bank / VA',
+        'ewallet' => 'E-Wallet',
+        'midtrans' => 'Midtrans (Online)',
     ],
 
     'material_categories' => [

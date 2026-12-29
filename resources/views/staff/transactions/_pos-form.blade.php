@@ -233,7 +233,24 @@
 
     function updatePosQty(index, val) {
         const parsed = parseFloat(val);
-        posCart[index].quantity = isNaN(parsed) ? 0 : parsed;
+        posCart[index].quantity = (isNaN(parsed) || parsed < 0) ? 0 : parsed;
+        updatePosTotals();
+    }
+
+    function normalizePosQty(index, input) {
+        const item = posCart[index];
+        if (!item) return;
+        const isDecimalUnit = item.unit === 'kg' || item.unit === 'm2';
+        let parsed = parseFloat(input.value);
+        if (isNaN(parsed) || parsed < 1) {
+            parsed = 1;
+        } else if (!isDecimalUnit) {
+            parsed = Math.round(parsed);
+        } else {
+            parsed = Number(parsed.toFixed(2));
+        }
+        item.quantity = parsed;
+        input.value = parsed;
         updatePosTotals();
     }
 
@@ -281,8 +298,9 @@
                 <div class="flex items-center justify-between gap-3">
                     <input type="hidden" name="items[${idx}][service_id]" value="${item.service_id}">
                     <div class="flex items-center gap-1.5">
-                        <input type="number" name="items[${idx}][quantity]" value="${item.quantity}" min="0.1" step="${step}" required
+                        <input type="number" name="items[${idx}][quantity]" value="${item.quantity}" min="1" step="${step}" required
                                oninput="updatePosQty(${idx}, this.value)"
+                               onblur="normalizePosQty(${idx}, this)"
                                class="w-24 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-900 focus:border-blue-500 outline-none">
                         <span class="text-xs font-semibold text-slate-600">${item.unit}</span>
                     </div>

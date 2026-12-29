@@ -3,12 +3,48 @@
 @section('title', 'Camank Laundry - Layanan Kiloan, Satuan & Ekspres')
 
 @section('content')
+@section('content')
+    <style>
+        .hero-laundry-bg {
+            position: relative;
+            background-image:
+                linear-gradient(
+                    90deg,
+                    rgba(255, 255, 255, 0.94) 0%,
+                    rgba(255, 255, 255, 0.86) 46%,
+                    rgba(255, 255, 255, 0.28) 76%,
+                    rgba(255, 255, 255, 0.12) 100%
+                ),
+                url("{{ asset('images/hero-laundry.jpg') }}");
+            background-size: cover;
+            background-position: right center;
+            background-repeat: no-repeat;
+        }
+        @media (max-width: 1024px) {
+            .hero-laundry-bg {
+                background-image:
+                    linear-gradient(
+                        180deg,
+                        rgba(255, 255, 255, 0.90) 0%,
+                        rgba(255, 255, 255, 0.82) 100%
+                    ),
+                    url("{{ asset('images/hero-laundry.jpg') }}");
+                background-position: center;
+            }
+        }
+        .hero-card-glass {
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+        }
+    </style>
+
     {{-- Hero & Lacak Pesanan --}}
-    <section class="relative bg-gradient-to-b from-white via-blue-50/40 to-slate-50 border-b border-slate-200/70 overflow-hidden">
+    <section class="relative hero-laundry-bg border-b border-slate-200/70 overflow-hidden">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             {{-- Hero Left --}}
             <div class="lg:col-span-7 space-y-6">
-                <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-xs font-semibold">
+                <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-50/90 border border-blue-200 text-blue-700 text-xs font-semibold">
                     <span class="w-2 h-2 rounded-full bg-blue-600"></span>
                     <span>Laundry Kiloan, Satuan & Ekspres Terpercaya</span>
                 </div>
@@ -26,7 +62,7 @@
                         <span>Lihat Layanan & Harga</span>
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 8l4 4m0 0l-4 4m4-4H3"/></svg>
                     </a>
-                    <a href="#lokasi-kontak" class="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-sm font-semibold transition-colors">
+                    <a href="#lokasi-kontak" class="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white/95 hover:bg-white border border-slate-200 text-slate-700 text-sm font-semibold transition-colors">
                         <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
                         <span>Lokasi Outlet</span>
                     </a>
@@ -34,15 +70,15 @@
 
                 {{-- Mini Highlight Stats --}}
                 <div class="grid grid-cols-3 gap-4 pt-4 max-w-lg">
-                    <div class="bg-white rounded-xl border border-slate-200/80 px-4 py-3 shadow-2xs">
+                    <div class="hero-card-glass rounded-xl border border-slate-200/80 px-4 py-3 shadow-2xs">
                         <p class="text-lg font-bold text-blue-600">6 Jam</p>
                         <p class="text-xs text-slate-500">Layanan Ekspres</p>
                     </div>
-                    <div class="bg-white rounded-xl border border-slate-200/80 px-4 py-3 shadow-2xs">
+                    <div class="hero-card-glass rounded-xl border border-slate-200/80 px-4 py-3 shadow-2xs">
                         <p class="text-lg font-bold text-slate-900">100%</p>
                         <p class="text-xs text-slate-500">1 Mesin 1 Pelanggan</p>
                     </div>
-                    <div class="bg-white rounded-xl border border-slate-200/80 px-4 py-3 shadow-2xs">
+                    <div class="hero-card-glass rounded-xl border border-slate-200/80 px-4 py-3 shadow-2xs">
                         <p class="text-lg font-bold text-slate-900">Real-time</p>
                         <p class="text-xs text-slate-500">Lacak Nota Online</p>
                     </div>
@@ -51,7 +87,7 @@
 
             {{-- Hero Right: Lacak Pesanan Card --}}
             <div id="lacak-pesanan" class="lg:col-span-5 scroll-mt-24">
-                <div class="bg-white rounded-2xl border border-slate-200 shadow-lg shadow-slate-200/60 p-6 sm:p-7">
+                <div class="hero-card-glass rounded-2xl border border-slate-200/90 shadow-lg shadow-slate-300/40 p-6 sm:p-7">
                     <div class="flex items-center gap-3 mb-4">
                         <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35"/></svg>
@@ -73,7 +109,7 @@
                             <div class="flex gap-2">
                                 <input id="track-input" type="text" name="track" value="{{ $trackQuery }}"
                                        placeholder="Contoh: {{ $sampleInvoice ?? 'CMK-20261216-001' }}"
-                                       class="flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none">
+                                       class="flex-1 bg-white rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none">
                                 <button type="submit"
                                         class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-xs transition-colors cursor-pointer shrink-0">
                                     Lacak
@@ -305,7 +341,7 @@
                        class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-colors">
                         <span>Hubungi via WhatsApp</span>
                     </a>
-                    <a href="https://maps.google.com/?q={{ urlencode($store['map_embed_query']) }}" target="_blank" rel="noopener noreferrer"
+                    <a href="https://maps.google.com/?q={{ urlencode('Camank Laundry #10') }}" target="_blank" rel="noopener noreferrer"
                        class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-slate-200 hover:border-blue-300 hover:bg-blue-50 text-slate-700 text-sm font-semibold transition-colors">
                         <span>Buka di Google Maps</span>
                     </a>

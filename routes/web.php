@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\MaterialController;
+use App\Http\Controllers\MidtransWebhookController;
 use App\Http\Controllers\Owner\DashboardController as OwnerDashboardController;
 use App\Http\Controllers\Owner\ReportController;
 use App\Http\Controllers\Owner\ServiceController;
@@ -14,6 +15,9 @@ use Illuminate\Support\Facades\Route;
 
 // Public Customer Dashboard (No Login Required)
 Route::get('/', [CustomerController::class, 'index'])->name('home');
+
+// Midtrans Server-to-Server Webhook (CSRF excluded in bootstrap/app.php)
+Route::post('/webhooks/midtrans', [MidtransWebhookController::class, 'handle'])->name('webhooks.midtrans');
 
 // Authentication
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
@@ -79,6 +83,9 @@ Route::prefix('staff')
         Route::delete('/transactions/{transaction}', [TransactionController::class, 'destroy'])->name('transactions.destroy');
         Route::patch('/transactions/{transaction}/status', [TransactionController::class, 'updateStatus'])->name('transactions.status');
         Route::post('/transactions/{transaction}/payment', [TransactionController::class, 'recordPayment'])->name('transactions.payment');
+        Route::post('/transactions/{transaction}/midtrans/create', [TransactionController::class, 'createMidtransPayment'])->name('transactions.midtrans.create');
+        Route::post('/transactions/{transaction}/midtrans/sync', [TransactionController::class, 'syncMidtransPayment'])->name('transactions.midtrans.sync');
+        Route::post('/transactions/{transaction}/midtrans/cancel', [TransactionController::class, 'cancelMidtransPayment'])->name('transactions.midtrans.cancel');
         Route::get('/transactions/{transaction}/receipt', [TransactionController::class, 'receipt'])->name('transactions.receipt');
 
         // Log Stok Bahan

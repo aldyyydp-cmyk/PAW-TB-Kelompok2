@@ -12,6 +12,44 @@ html {
     scroll-behavior: smooth;
 }
 
+/* Background Hero Camank Laundry */
+.hero-laundry-bg {
+    position: relative;
+    background-image:
+        linear-gradient(
+            90deg,
+            rgba(255, 255, 255, 0.94) 0%,
+            rgba(255, 255, 255, 0.86) 46%,
+            rgba(255, 255, 255, 0.28) 76%,
+            rgba(255, 255, 255, 0.12) 100%
+        ),
+        url('/images/hero-laundry.jpg');
+    background-size: cover;
+    background-position: right center;
+    background-repeat: no-repeat;
+}
+
+/* Overlay lebih tebal di HP/tablet biar teks tetap jelas terbaca */
+@media (max-width: 1024px) {
+    .hero-laundry-bg {
+        background-image:
+            linear-gradient(
+                180deg,
+                rgba(255, 255, 255, 0.90) 0%,
+                rgba(255, 255, 255, 0.82) 100%
+            ),
+            url('/images/hero-laundry.jpg');
+        background-position: center;
+    }
+}
+
+/* Efek frosted glass halus untuk card Lacak Pesanan & 3 kartu statistik */
+.hero-card-glass {
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+}
+
 @media print {
     .no-print {
         display: none !important;
@@ -21,6 +59,10 @@ html {
         print-color-adjust: exact !important;
     }
     body {
+        background: #ffffff !important;
+    }
+    .hero-laundry-bg {
+        background-image: none !important;
         background: #ffffff !important;
     }
 }

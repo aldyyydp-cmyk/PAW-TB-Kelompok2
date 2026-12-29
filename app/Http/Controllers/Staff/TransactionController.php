@@ -5,13 +5,16 @@ namespace App\Http\Controllers\Staff;
 use App\Http\Controllers\Controller;
 use App\Models\Service;
 use App\Models\Transaction;
+use App\Services\MidtransService;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use RuntimeException;
 
 class TransactionController extends Controller
 {
@@ -85,7 +88,7 @@ class TransactionController extends Controller
             'notes' => ['nullable', 'string', 'max:500'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.service_id' => ['required', 'exists:services,id'],
-            'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:1000'],
+            'items.*.quantity' => ['required', 'numeric', 'min:1', 'max:1000'],
         ], [
             'customer_name.required' => 'Nama customer wajib diisi.',
             'customer_name.regex' => 'Nama customer hanya boleh berisi huruf dan spasi (tanpa angka atau simbol).',
@@ -94,7 +97,7 @@ class TransactionController extends Controller
             'customer_address.required' => 'Alamat customer wajib diisi.',
             'items.required' => 'Pilih minimal 1 layanan untuk membuat pesanan.',
             'items.min' => 'Pilih minimal 1 layanan untuk membuat pesanan.',
-            'items.*.quantity.gt' => 'Jumlah / berat layanan harus lebih dari 0.',
+            'items.*.quantity.min' => 'Jumlah / berat layanan minimal 1.',
         ]);
 
         $transaction = DB::transaction(function () use ($validated, $request) {
@@ -147,7 +150,7 @@ class TransactionController extends Controller
             ->with('success', "Pesanan {$transaction->invoice_code} berhasil dibuat! Silakan cetak struk atau lanjutkan pencatatan pembayaran.");
     }
 
-    public function show(Transaction $transaction): View
+    public function show(Transaction $transaction, MidtransService $midtrans): View
     {
         $transaction->load(['items', 'staff']);
 
@@ -155,6 +158,10 @@ class TransactionController extends Controller
             'transaction' => $transaction,
             'statuses' => config('laundry.order_statuses'),
             'paymentMethods' => config('laundry.payment_methods'),
+            'midtransConfigured' => $midtrans->isConfigured(),
+            'midtransClientKey' => $midtrans->clientKey(),
+            'midtransSnapJsUrl' => $midtrans->snapJsUrl(),
+            'midtransIsProduction' => $midtrans->isProduction(),
         ]);
     }
 
@@ -173,7 +180,7 @@ class TransactionController extends Controller
         ]);
     }
 
-    public function update(Request $request, Transaction $transaction): RedirectResponse
+    public function update(Request $request, Transaction $transaction, MidtransService $midtrans): RedirectResponse
     {
         $validated = $request->validate([
             'customer_name' => ['required', 'string', 'max:120', 'regex:/^[\p{L}\s]+$/u'],
@@ -183,7 +190,7 @@ class TransactionController extends Controller
             'notes' => ['nullable', 'string', 'max:500'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.service_id' => ['required', 'exists:services,id'],
-            'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:1000'],
+            'items.*.quantity' => ['required', 'numeric', 'min:1', 'max:1000'],
         ], [
             'customer_name.required' => 'Nama customer wajib diisi.',
             'customer_name.regex' => 'Nama customer hanya boleh berisi huruf dan spasi (tanpa angka atau simbol).',
@@ -191,33 +198,51 @@ class TransactionController extends Controller
             'customer_phone.regex' => 'Nomor telepon harus diawali dengan 08 atau 62 dan hanya berisi angka (9–15 digit).',
             'customer_address.required' => 'Alamat customer wajib diisi.',
             'items.required' => 'Minimal harus ada 1 item layanan.',
+            'items.*.quantity.min' => 'Jumlah / berat layanan minimal 1.',
         ]);
 
-        DB::transaction(function () use ($validated, $transaction) {
-            $serviceIds = collect($validated['items'])->pluck('service_id')->unique();
-            $services = Service::whereIn('id', $serviceIds)->get()->keyBy('id');
+        $serviceIds = collect($validated['items'])->pluck('service_id')->unique();
+        $services = Service::whereIn('id', $serviceIds)->get()->keyBy('id');
 
-            $totalAmount = 0;
-            $itemsPayload = [];
+        $totalAmount = 0;
+        $itemsPayload = [];
 
-            foreach ($validated['items'] as $row) {
-                $service = $services->get($row['service_id']);
-                $qty = round((float) $row['quantity'], 2);
-                $subtotal = (int) round($qty * $service->price);
-                $totalAmount += $subtotal;
+        foreach ($validated['items'] as $row) {
+            $service = $services->get($row['service_id']);
+            $qty = round((float) $row['quantity'], 2);
+            $subtotal = (int) round($qty * $service->price);
+            $totalAmount += $subtotal;
 
-                $itemsPayload[] = [
-                    'service_id' => $service->id,
-                    'service_name' => $service->name,
-                    'service_category' => $service->category,
-                    'unit' => $service->unit,
-                    'quantity' => $qty,
-                    'price_per_unit' => $service->price,
-                    'subtotal' => $subtotal,
-                ];
-            }
+            $itemsPayload[] = [
+                'service_id' => $service->id,
+                'service_name' => $service->name,
+                'service_category' => $service->category,
+                'unit' => $service->unit,
+                'quantity' => $qty,
+                'price_per_unit' => $service->price,
+                'subtotal' => $subtotal,
+            ];
+        }
 
-            $transaction->update([
+        if ($transaction->isPaid() && $totalAmount !== (int) $transaction->total_amount) {
+            return back()
+                ->withInput()
+                ->withErrors([
+                    'items' => 'Total tagihan tidak dapat diubah karena transaksi sudah LUNAS.',
+                ]);
+        }
+
+        $previousTotal = (int) $transaction->total_amount;
+        $resetGateway = ! $transaction->isPaid()
+            && $transaction->gateway_order_id
+            && $totalAmount !== $previousTotal;
+
+        if ($resetGateway) {
+            $midtrans->cancelTransaction($transaction->gateway_order_id);
+        }
+
+        DB::transaction(function () use ($validated, $transaction, $totalAmount, $itemsPayload, $resetGateway) {
+            $updateData = [
                 'customer_name' => $validated['customer_name'],
                 'customer_phone' => $validated['customer_phone'],
                 'customer_address' => $validated['customer_address'],
@@ -226,7 +251,20 @@ class TransactionController extends Controller
                     : $transaction->estimated_finish_at,
                 'notes' => $validated['notes'] ?? null,
                 'total_amount' => $totalAmount,
-            ]);
+            ];
+
+            if ($resetGateway) {
+                $updateData['gateway_order_id'] = null;
+                $updateData['gateway_transaction_id'] = null;
+                $updateData['gateway_status'] = null;
+                $updateData['payment_channel'] = null;
+                $updateData['snap_token'] = null;
+                $updateData['payment_url'] = null;
+                $updateData['gateway_expired_at'] = null;
+                $updateData['payment_gateway'] = null;
+            }
+
+            $transaction->update($updateData);
 
             $transaction->items()->delete();
             foreach ($itemsPayload as $item) {
@@ -234,8 +272,13 @@ class TransactionController extends Controller
             }
         });
 
+        $message = "Data transaksi {$transaction->invoice_code} berhasil diperbarui.";
+        if ($resetGateway) {
+            $message .= ' Tagihan Midtrans sebelumnya dibatalkan otomatis karena nominal berubah — silakan buat tagihan Midtrans baru.';
+        }
+
         return redirect()->route('staff.transactions.show', $transaction)
-            ->with('success', "Data transaksi {$transaction->invoice_code} berhasil diperbarui.");
+            ->with('success', $message);
     }
 
     public function updateStatus(Request $request, Transaction $transaction): RedirectResponse
@@ -269,28 +312,34 @@ class TransactionController extends Controller
             ->with('success', 'Status cucian berhasil diperbarui menjadi "' . $transaction->statusLabel() . '".');
     }
 
-    public function recordPayment(Request $request, Transaction $transaction): RedirectResponse
+    public function recordPayment(Request $request, Transaction $transaction, MidtransService $midtrans): RedirectResponse
     {
-        $validMethods = array_keys(config('laundry.payment_methods'));
-        $requiresProof = in_array($request->input('payment_method'), ['qris', 'transfer'], true)
-            && empty($transaction->payment_proof_path);
+        if ($transaction->isPaidViaGateway()) {
+            return back()->withErrors([
+                'payment_method' => 'Transaksi ini sudah dibayar otomatis melalui Midtrans dan tidak dapat ditimpa dengan pembayaran manual.',
+            ]);
+        }
 
         $validated = $request->validate([
-            'payment_method' => ['required', Rule::in($validMethods)],
+            'payment_method' => ['required', Rule::in(['tunai'])],
             'payment_description' => ['nullable', 'string', 'max:500'],
             'payment_proof' => [
-                $requiresProof ? 'required' : 'nullable',
+                'nullable',
                 'file',
                 'mimes:jpg,jpeg,png,webp,pdf',
                 'max:4096',
             ],
         ], [
             'payment_method.required' => 'Pilih metode pembayaran terlebih dahulu.',
-            'payment_proof.required' => 'Bukti pembayaran wajib diunggah untuk metode Transfer Bank atau QRIS.',
+            'payment_method.in' => 'Untuk pembayaran non-tunai (QRIS, Transfer Bank / VA, E-Wallet), gunakan tab Payment Gateway Midtrans.',
             'payment_proof.file' => 'Bukti pembayaran harus berupa file yang valid.',
             'payment_proof.mimes' => 'Bukti pembayaran harus berupa gambar (JPG, PNG, WEBP) atau PDF.',
             'payment_proof.max' => 'Ukuran file bukti pembayaran maksimal 4 MB.',
         ]);
+
+        if (! $transaction->isPaid() && $transaction->hasActiveGatewayPayment() && $transaction->gateway_order_id) {
+            $midtrans->cancelTransaction($transaction->gateway_order_id);
+        }
 
         $proofPath = $transaction->payment_proof_path;
 
@@ -303,14 +352,147 @@ class TransactionController extends Controller
 
         $transaction->update([
             'payment_status' => 'lunas',
-            'payment_method' => $validated['payment_method'],
-            'payment_description' => ($validated['payment_description'] ?? null) ?: ('Pembayaran ' . config("laundry.payment_methods.{$validated['payment_method']}")),
+            'payment_method' => 'tunai',
+            'payment_gateway' => 'manual',
+            'payment_channel' => null,
+            'gateway_status' => $transaction->gateway_order_id ? 'cancel' : null,
+            'snap_token' => null,
+            'payment_url' => null,
+            'gateway_expired_at' => null,
+            'payment_description' => ($validated['payment_description'] ?? null) ?: 'Pembayaran Tunai di kasir',
             'payment_proof_path' => $proofPath,
             'paid_at' => $transaction->paid_at ?? now(),
         ]);
 
         return redirect()->route('staff.transactions.show', $transaction)
-            ->with('success', "Pembayaran {$transaction->invoice_code} berhasil dicatat sebagai LUNAS dan masuk ke laporan transaksi.");
+            ->with('success', "Pembayaran tunai {$transaction->invoice_code} berhasil dicatat sebagai LUNAS dan masuk ke laporan transaksi.");
+    }
+
+    public function createMidtransPayment(Request $request, Transaction $transaction, MidtransService $midtrans): RedirectResponse|JsonResponse
+    {
+        if ($transaction->isPaid()) {
+            $message = 'Transaksi ini sudah LUNAS.';
+
+            return $request->expectsJson()
+                ? response()->json(['message' => $message], 422)
+                : redirect()->route('staff.transactions.show', $transaction)->withErrors(['midtrans' => $message]);
+        }
+
+        $regenerate = $request->boolean('regenerate');
+
+        if (! $regenerate && $transaction->hasActiveGatewayPayment()) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'snap_token' => $transaction->snap_token,
+                    'payment_url' => $transaction->payment_url,
+                    'gateway_order_id' => $transaction->gateway_order_id,
+                    'reused' => true,
+                ]);
+            }
+
+            return redirect()->route('staff.transactions.show', $transaction)
+                ->with('open_midtrans', true)
+                ->with('success', 'Tagihan Midtrans aktif siap digunakan. Silakan selesaikan pembayaran melalui popup atau link.');
+        }
+
+        if ($transaction->gateway_order_id && $transaction->gateway_status === 'pending') {
+            $midtrans->cancelTransaction($transaction->gateway_order_id);
+        }
+
+        try {
+            $result = $midtrans->createSnapTransaction($transaction);
+        } catch (RuntimeException $e) {
+            return $request->expectsJson()
+                ? response()->json(['message' => $e->getMessage()], 422)
+                : redirect()->route('staff.transactions.show', $transaction)->withErrors(['midtrans' => $e->getMessage()]);
+        }
+
+        $transaction->update([
+            'payment_gateway' => 'midtrans',
+            'payment_channel' => null,
+            'gateway_order_id' => $result['order_id'],
+            'gateway_transaction_id' => null,
+            'gateway_status' => 'pending',
+            'snap_token' => $result['token'],
+            'payment_url' => $result['redirect_url'],
+            'gateway_expired_at' => $result['expired_at'],
+        ]);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'snap_token' => $result['token'],
+                'payment_url' => $result['redirect_url'],
+                'gateway_order_id' => $result['order_id'],
+                'reused' => false,
+            ]);
+        }
+
+        return redirect()->route('staff.transactions.show', $transaction)
+            ->with('open_midtrans', true)
+            ->with('success', "Tagihan Midtrans ({$result['order_id']}) berhasil dibuat. Silakan lanjutkan pembayaran pelanggan.");
+    }
+
+    public function syncMidtransPayment(Request $request, Transaction $transaction, MidtransService $midtrans): RedirectResponse|JsonResponse
+    {
+        if (! $transaction->gateway_order_id) {
+            $message = 'Belum ada tagihan Midtrans untuk transaksi ini.';
+
+            return $request->expectsJson()
+                ? response()->json(['message' => $message], 422)
+                : redirect()->route('staff.transactions.show', $transaction)->withErrors(['midtrans' => $message]);
+        }
+
+        try {
+            $statusData = $midtrans->getTransactionStatus($transaction->gateway_order_id);
+            $updated = $midtrans->applyNotificationToTransaction($transaction, $statusData);
+        } catch (RuntimeException $e) {
+            return $request->expectsJson()
+                ? response()->json(['message' => $e->getMessage()], 422)
+                : redirect()->route('staff.transactions.show', $transaction)->withErrors(['midtrans' => $e->getMessage()]);
+        }
+
+        $message = $updated->isPaid()
+            ? "Pembayaran {$updated->invoice_code} terkonfirmasi LUNAS via Midtrans ({$updated->paymentMethodLabel()})!"
+            : 'Status pembayaran Midtrans: ' . $updated->gatewayStatusLabel() . '.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => $message,
+                'payment_status' => $updated->payment_status,
+                'gateway_status' => $updated->gateway_status,
+                'is_paid' => $updated->isPaid(),
+            ]);
+        }
+
+        return redirect()->route('staff.transactions.show', $updated)
+            ->with('success', $message);
+    }
+
+    public function cancelMidtransPayment(Transaction $transaction, MidtransService $midtrans): RedirectResponse
+    {
+        if ($transaction->isPaid()) {
+            return back()->withErrors([
+                'midtrans' => 'Transaksi yang sudah LUNAS tidak dapat dibatalkan.',
+            ]);
+        }
+
+        if (! $transaction->gateway_order_id) {
+            return back()->withErrors([
+                'midtrans' => 'Tidak ada tagihan Midtrans aktif untuk dibatalkan.',
+            ]);
+        }
+
+        $midtrans->cancelTransaction($transaction->gateway_order_id);
+
+        $transaction->update([
+            'gateway_status' => 'cancel',
+            'snap_token' => null,
+            'payment_url' => null,
+            'gateway_expired_at' => null,
+        ]);
+
+        return redirect()->route('staff.transactions.show', $transaction)
+            ->with('success', "Tagihan Midtrans untuk {$transaction->invoice_code} berhasil dibatalkan.");
     }
 
     public function receipt(Transaction $transaction): View
@@ -324,8 +506,12 @@ class TransactionController extends Controller
         ]);
     }
 
-    public function destroy(Transaction $transaction): RedirectResponse
+    public function destroy(Transaction $transaction, MidtransService $midtrans): RedirectResponse
     {
+        if (! $transaction->isPaid() && $transaction->hasActiveGatewayPayment() && $transaction->gateway_order_id) {
+            $midtrans->cancelTransaction($transaction->gateway_order_id);
+        }
+
         if ($transaction->payment_proof_path && Storage::disk('public')->exists($transaction->payment_proof_path)) {
             Storage::disk('public')->delete($transaction->payment_proof_path);
         }

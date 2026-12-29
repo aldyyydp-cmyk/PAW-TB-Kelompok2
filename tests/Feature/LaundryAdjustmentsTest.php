@@ -121,7 +121,7 @@ class LaundryAdjustmentsTest extends TestCase
         $this->assertNotNull($tx->fresh()->completed_at);
     }
 
-    public function test_payment_proof_is_required_for_qris_and_transfer_but_optional_for_cash(): void
+    public function test_manual_payment_only_accepts_cash_and_directs_non_cash_to_midtrans(): void
     {
         Storage::fake('public');
 
@@ -137,30 +137,31 @@ class LaundryAdjustmentsTest extends TestCase
             'payment_status' => 'belum_lunas',
         ]);
 
-        // QRIS without proof fails
+        // Manual QRIS rejected (must use Midtrans)
         $this->actingAs($staff)
             ->post(route('staff.transactions.payment', $tx), [
                 'payment_method' => 'qris',
             ])
-            ->assertSessionHasErrors('payment_proof');
+            ->assertSessionHasErrors('payment_method');
 
-        // Transfer without proof fails
+        // Manual Transfer rejected (must use Midtrans)
         $this->actingAs($staff)
             ->post(route('staff.transactions.payment', $tx), [
                 'payment_method' => 'transfer',
             ])
-            ->assertSessionHasErrors('payment_proof');
+            ->assertSessionHasErrors('payment_method');
 
-        // QRIS with proof succeeds
+        // Cash with optional proof succeeds
         $this->actingAs($staff)
             ->post(route('staff.transactions.payment', $tx), [
-                'payment_method' => 'qris',
+                'payment_method' => 'tunai',
                 'payment_proof' => UploadedFile::fake()->create('bukti.jpg', 100, 'image/jpeg'),
             ])
             ->assertRedirect(route('staff.transactions.show', $tx));
 
         $tx->refresh();
         $this->assertSame('lunas', $tx->payment_status);
+        $this->assertSame('manual', $tx->payment_gateway);
         $this->assertNotNull($tx->payment_proof_path);
         Storage::disk('public')->assertExists($tx->payment_proof_path);
 
@@ -183,6 +184,7 @@ class LaundryAdjustmentsTest extends TestCase
             ->assertRedirect(route('staff.transactions.show', $txCash));
 
         $this->assertSame('lunas', $txCash->fresh()->payment_status);
+        $this->assertSame('tunai', $txCash->fresh()->payment_method);
     }
 
     public function test_stock_logs_record_and_display_material_unit_even_after_deletion(): void
@@ -304,6 +306,32 @@ class LaundryAdjustmentsTest extends TestCase
                 'email' => 'andi@camank.id',
                 'phone' => '6281298765432',
                 'password' => 'password',
+            ])
+            ->assertSessionHasNoErrors();
+    }
+
+    public function test_transaction_item_quantity_must_be_at_least_one(): void
+    {
+        $staff = $this->createStaff();
+        $service = $this->createService();
+
+        foreach ([0, 0.1, 0.5, -1] as $invalidQty) {
+            $this->actingAs($staff)
+                ->post(route('staff.transactions.store'), [
+                    'customer_name' => 'Budi Santoso',
+                    'customer_phone' => '081234567890',
+                    'customer_address' => 'Jl. Merdeka',
+                    'items' => [['service_id' => $service->id, 'quantity' => $invalidQty]],
+                ])
+                ->assertSessionHasErrors('items.0.quantity');
+        }
+
+        $this->actingAs($staff)
+            ->post(route('staff.transactions.store'), [
+                'customer_name' => 'Budi Santoso',
+                'customer_phone' => '081234567890',
+                'customer_address' => 'Jl. Merdeka',
+                'items' => [['service_id' => $service->id, 'quantity' => 1.5]],
             ])
             ->assertSessionHasNoErrors();
     }
