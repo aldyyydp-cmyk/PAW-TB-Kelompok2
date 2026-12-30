@@ -16,6 +16,7 @@ class Transaction extends Model
         'user_id',
         'customer_name',
         'customer_phone',
+        'delivery_type',
         'customer_address',
         'status',
         'total_amount',
@@ -123,6 +124,18 @@ class Transaction extends Model
         return strtoupper(str_replace('_', ' ', $this->payment_channel));
     }
 
+    public function isDelivery(): bool
+    {
+        return $this->delivery_type === 'diantar';
+    }
+
+    public function deliveryTypeLabel(): string
+    {
+        $type = $this->delivery_type ?: 'diambil';
+
+        return config("laundry.delivery_types.{$type}", 'Ambil di Tempat');
+    }
+
     public function isFinished(): bool
     {
         return $this->status === 'selesai';
@@ -130,12 +143,12 @@ class Transaction extends Model
 
     public function canBeEdited(): bool
     {
-        return ! $this->isFinished();
+        return false;
     }
 
     public function canBeDeleted(): bool
     {
-        return ! $this->isFinished();
+        return false;
     }
 
     public static function statusOrder(): array
@@ -166,7 +179,7 @@ class Transaction extends Model
             return true;
         }
 
-        return $newIndex >= $currentIndex;
+        return $newIndex === $currentIndex || $newIndex === $currentIndex + 1;
     }
 
     public function availableStatuses(): array
@@ -177,7 +190,7 @@ class Transaction extends Model
 
         $available = $currentIndex === false
             ? $allStatuses
-            : array_slice($allStatuses, $currentIndex, null, true);
+            : array_slice($allStatuses, $currentIndex, 2, true);
 
         if (! $this->isPaid() && ! $this->isFinished()) {
             unset($available['selesai']);

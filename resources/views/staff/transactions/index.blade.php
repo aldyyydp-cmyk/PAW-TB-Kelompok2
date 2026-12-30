@@ -97,6 +97,9 @@
                                 <p class="text-[11px] text-slate-500 mt-0.5">
                                     {{ $tx->items->map(fn($i) => $i->service_name . ' (' . rtrim(rtrim(number_format((float)$i->quantity, 2, '.', ''), '0'), '.') . ' ' . $i->unit . ')')->implode(', ') }}
                                 </p>
+                                <span class="inline-flex items-center mt-1 px-2 py-0.5 rounded-full text-[10px] font-semibold {{ $tx->isDelivery() ? 'bg-blue-50 text-blue-700 border border-blue-100' : 'bg-slate-100 text-slate-600 border border-slate-200' }}">
+                                    {{ $tx->deliveryTypeLabel() }}
+                                </span>
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-slate-600">
                                 {{ $tx->estimated_finish_at?->format('d M, H:i') ?? '-' }}
@@ -139,22 +142,6 @@
                                    class="inline-block px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold">
                                     Struk
                                 </a>
-                                @if($tx->canBeEdited())
-                                    <a href="{{ route('staff.transactions.edit', $tx) }}"
-                                       class="inline-block px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 font-semibold">
-                                        Edit
-                                    </a>
-                                @endif
-                                @if($tx->canBeDeleted())
-                                    <form method="POST" action="{{ route('staff.transactions.destroy', $tx) }}" class="inline"
-                                          onsubmit="return confirm('Hapus transaksi {{ $tx->invoice_code }}?')">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit" class="px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 font-semibold cursor-pointer">
-                                            Hapus
-                                        </button>
-                                    </form>
-                                @endif
                             </td>
                         </tr>
                     @empty

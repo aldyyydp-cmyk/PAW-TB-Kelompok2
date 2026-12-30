@@ -46,9 +46,15 @@
             <span class="font-semibold text-slate-800">{{ $transaction->estimated_finish_at?->format('d/m/Y H:i') ?? '-' }}</span>
         </div>
         <div class="col-span-2">
-            <span class="text-slate-400">Alamat: </span>
-            <span class="text-slate-700">{{ $transaction->customer_address }}</span>
+            <span class="text-slate-400">Pengambilan: </span>
+            <span class="font-semibold text-slate-800">{{ $transaction->deliveryTypeLabel() }}</span>
         </div>
+        @if($transaction->isDelivery() && $transaction->customer_address)
+            <div class="col-span-2">
+                <span class="text-slate-400">Alamat: </span>
+                <span class="text-slate-700">{{ $transaction->customer_address }}</span>
+            </div>
+        @endif
     </div>
 
     {{-- Daftar Layanan --}}

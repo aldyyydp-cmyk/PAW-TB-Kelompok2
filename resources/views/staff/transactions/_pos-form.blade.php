@@ -1,5 +1,7 @@
 @php
     $isEdit = isset($transaction);
+    $initialDeliveryType = old('delivery_type', $transaction->delivery_type ?? 'diambil');
+    $isDelivery = $initialDeliveryType === 'diantar';
     $initialItems = old('items')
         ? collect(old('items'))->map(function ($row) use ($services) {
             $svc = $services->firstWhere('id', $row['service_id']);
@@ -131,9 +133,37 @@
                     @enderror
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Alamat Customer *</label>
-                    <textarea name="customer_address" rows="2" required placeholder="Alamat lengkap customer"
-                              class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 outline-none">{{ old('customer_address', $transaction->customer_address ?? '') }}</textarea>
+                    <label class="block text-xs font-semibold text-slate-700 mb-2">Pengambilan / Pengantaran *</label>
+                    <input type="hidden" name="delivery_type" id="pos-delivery-type" value="{{ $isDelivery ? 'diantar' : 'diambil' }}">
+                    <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+                        <span id="pos-label-pickup" class="text-xs font-bold {{ ! $isDelivery ? 'text-blue-700' : 'text-slate-500' }}">
+                            Ambil di Tempat
+                        </span>
+                        <button type="button" id="pos-delivery-switch" role="switch"
+                                aria-checked="{{ $isDelivery ? 'true' : 'false' }}"
+                                aria-label="Pilih apakah pesanan diambil di tempat atau diantar"
+                                onclick="toggleDeliveryType()"
+                                class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 {{ $isDelivery ? 'bg-blue-600' : 'bg-slate-300' }}">
+                            <span id="pos-delivery-knob"
+                                  class="inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform {{ $isDelivery ? 'translate-x-6' : 'translate-x-1' }}"></span>
+                        </button>
+                        <span id="pos-label-delivery" class="text-xs font-bold {{ $isDelivery ? 'text-blue-700' : 'text-slate-500' }}">
+                            Diantar
+                        </span>
+                    </div>
+                    @error('delivery_type')
+                        <p class="text-[11px] font-semibold text-rose-600 mt-1">{{ $message }}</p>
+                    @enderror
+                </div>
+                <div id="pos-address-wrapper" class="{{ $isDelivery ? '' : 'hidden' }}">
+                    <label for="pos-customer-address" class="block text-xs font-semibold text-slate-700 mb-1">Alamat Pengantaran *</label>
+                    <textarea id="pos-customer-address" name="customer_address" rows="2"
+                              placeholder="Alamat lengkap pengantaran customer"
+                              @if($isDelivery) required @else disabled @endif
+                              class="w-full rounded-xl border @error('customer_address') border-rose-400 @else border-slate-300 @enderror px-3.5 py-2 text-sm focus:border-blue-500 outline-none">{{ old('customer_address', $transaction->customer_address ?? '') }}</textarea>
+                    @error('customer_address')
+                        <p class="text-[11px] font-semibold text-rose-600 mt-0.5">{{ $message }}</p>
+                    @enderror
                 </div>
             </div>
 
@@ -313,6 +343,42 @@
         updatePosTotals();
     }
 
+    function syncDeliveryType(isDelivery) {
+        const input = document.getElementById('pos-delivery-type');
+        const toggle = document.getElementById('pos-delivery-switch');
+        const knob = document.getElementById('pos-delivery-knob');
+        const labelPickup = document.getElementById('pos-label-pickup');
+        const labelDelivery = document.getElementById('pos-label-delivery');
+        const wrapper = document.getElementById('pos-address-wrapper');
+        const address = document.getElementById('pos-customer-address');
+
+        if (!input || !toggle || !wrapper || !address) return;
+
+        input.value = isDelivery ? 'diantar' : 'diambil';
+        toggle.setAttribute('aria-checked', isDelivery ? 'true' : 'false');
+
+        toggle.classList.toggle('bg-blue-600', isDelivery);
+        toggle.classList.toggle('bg-slate-300', !isDelivery);
+        knob.classList.toggle('translate-x-6', isDelivery);
+        knob.classList.toggle('translate-x-1', !isDelivery);
+
+        labelDelivery.classList.toggle('text-blue-700', isDelivery);
+        labelDelivery.classList.toggle('text-slate-500', !isDelivery);
+        labelPickup.classList.toggle('text-blue-700', !isDelivery);
+        labelPickup.classList.toggle('text-slate-500', isDelivery);
+
+        wrapper.classList.toggle('hidden', !isDelivery);
+        address.disabled = !isDelivery;
+        address.required = isDelivery;
+    }
+
+    function toggleDeliveryType() {
+        const input = document.getElementById('pos-delivery-type');
+        if (!input) return;
+        syncDeliveryType(input.value !== 'diantar');
+    }
+
+    syncDeliveryType(document.getElementById('pos-delivery-type')?.value === 'diantar');
     renderPosCart();
 </script>
 @endpush

@@ -80,10 +80,16 @@ class TransactionController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $validDeliveryTypes = array_keys(config('laundry.delivery_types', [
+            'diambil' => 'Ambil di Tempat',
+            'diantar' => 'Diantar',
+        ]));
+
         $validated = $request->validate([
             'customer_name' => ['required', 'string', 'max:120', 'regex:/^[\p{L}\s]+$/u'],
             'customer_phone' => ['required', 'string', 'max:30', 'regex:/^(08|62)[0-9]{7,13}$/'],
-            'customer_address' => ['required', 'string', 'max:500'],
+            'delivery_type' => ['nullable', Rule::in($validDeliveryTypes)],
+            'customer_address' => ['nullable', 'required_if:delivery_type,diantar', 'string', 'max:500'],
             'estimated_finish_at' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:500'],
             'items' => ['required', 'array', 'min:1'],
@@ -94,13 +100,19 @@ class TransactionController extends Controller
             'customer_name.regex' => 'Nama customer hanya boleh berisi huruf dan spasi (tanpa angka atau simbol).',
             'customer_phone.required' => 'Nomor HP customer wajib diisi.',
             'customer_phone.regex' => 'Nomor telepon harus diawali dengan 08 atau 62 dan hanya berisi angka (9–15 digit).',
-            'customer_address.required' => 'Alamat customer wajib diisi.',
+            'delivery_type.in' => 'Pilihan pengambilan/pengantaran tidak valid.',
+            'customer_address.required_if' => 'Alamat customer wajib diisi jika pesanan diantar.',
             'items.required' => 'Pilih minimal 1 layanan untuk membuat pesanan.',
             'items.min' => 'Pilih minimal 1 layanan untuk membuat pesanan.',
             'items.*.quantity.min' => 'Jumlah / berat layanan minimal 1.',
         ]);
 
-        $transaction = DB::transaction(function () use ($validated, $request) {
+        $deliveryType = $validated['delivery_type'] ?? 'diambil';
+        $customerAddress = $deliveryType === 'diantar'
+            ? trim((string) ($validated['customer_address'] ?? ''))
+            : null;
+
+        $transaction = DB::transaction(function () use ($validated, $request, $deliveryType, $customerAddress) {
             $serviceIds = collect($validated['items'])->pluck('service_id')->unique();
             $services = Service::whereIn('id', $serviceIds)->get()->keyBy('id');
 
@@ -129,7 +141,8 @@ class TransactionController extends Controller
                 'user_id' => $request->user()->id,
                 'customer_name' => $validated['customer_name'],
                 'customer_phone' => $validated['customer_phone'],
-                'customer_address' => $validated['customer_address'],
+                'delivery_type' => $deliveryType,
+                'customer_address' => $customerAddress,
                 'status' => 'diterima',
                 'total_amount' => $totalAmount,
                 'payment_status' => 'belum_lunas',
@@ -170,7 +183,7 @@ class TransactionController extends Controller
         if (! $transaction->canBeEdited()) {
             return redirect()->route('staff.transactions.show', $transaction)
                 ->withErrors([
-                    'status' => "Pesanan {$transaction->invoice_code} sudah selesai dan tidak dapat diedit lagi.",
+                    'status' => "Pesanan {$transaction->invoice_code} sudah tercatat dan tidak dapat diedit lagi.",
                 ]);
         }
 
@@ -192,7 +205,7 @@ class TransactionController extends Controller
         if (! $transaction->canBeEdited()) {
             return redirect()->route('staff.transactions.show', $transaction)
                 ->withErrors([
-                    'status' => "Pesanan {$transaction->invoice_code} sudah selesai dan tidak dapat diubah lagi.",
+                    'status' => "Pesanan {$transaction->invoice_code} sudah tercatat dan tidak dapat diubah lagi.",
                 ]);
         }
 
@@ -303,6 +316,19 @@ class TransactionController extends Controller
         $validated = $request->validate([
             'status' => ['required', Rule::in($validStatuses)],
         ]);
+
+        $order = Transaction::statusOrder();
+        $currentIndex = array_search($transaction->status, $order, true);
+        $newIndex = array_search($validated['status'], $order, true);
+
+        if ($currentIndex !== false && $newIndex !== false && $newIndex > $currentIndex + 1) {
+            $nextStatus = $order[$currentIndex + 1] ?? null;
+            $nextLabel = $nextStatus ? ($statuses[$nextStatus] ?? ucfirst($nextStatus)) : '-';
+
+            return back()->withErrors([
+                'status' => "Status pesanan harus diperbarui secara berurutan. Dari \"{$transaction->statusLabel()}\" hanya dapat lanjut ke \"{$nextLabel}\".",
+            ]);
+        }
 
         if ($validated['status'] === 'selesai' && ! $transaction->isFinished() && ! $transaction->isPaid()) {
             return back()->withErrors([
@@ -511,7 +537,7 @@ class TransactionController extends Controller
     {
         if (! $transaction->canBeDeleted()) {
             return back()->withErrors([
-                'status' => "Pesanan {$transaction->invoice_code} sudah selesai dan tidak dapat dihapus.",
+                'status' => "Pesanan {$transaction->invoice_code} sudah tercatat dan tidak dapat dihapus.",
             ]);
         }
 

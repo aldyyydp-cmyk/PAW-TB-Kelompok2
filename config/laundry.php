@@ -32,6 +32,11 @@ return [
         'selesai' => 'Selesai',
     ],
 
+    'delivery_types' => [
+        'diambil' => 'Ambil di Tempat',
+        'diantar' => 'Diantar',
+    ],
+
     'payment_methods' => [
         'tunai' => 'Tunai',
         'qris' => 'QRIS',

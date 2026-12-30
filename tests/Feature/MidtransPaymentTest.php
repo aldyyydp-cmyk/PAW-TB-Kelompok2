@@ -320,7 +320,7 @@ class MidtransPaymentTest extends TestCase
         Http::assertSent(fn ($req) => str_ends_with($req->url(), '/CMK-20261228-002-130500-XYZW/cancel'));
     }
 
-    public function test_updating_total_resets_unpaid_midtrans_and_blocks_paid_total_change(): void
+    public function test_recorded_order_update_is_blocked_even_with_pending_midtrans(): void
     {
         $staff = $this->createStaff();
         $tx = $this->createTransactionWithDecimalItem($staff);
@@ -334,42 +334,20 @@ class MidtransPaymentTest extends TestCase
             'gateway_expired_at' => now()->addDay(),
         ]);
 
-        Http::fake([
-            'https://api.sandbox.midtrans.com/v2/*/cancel' => Http::response(['status_code' => '200'], 200),
-        ]);
-
-        // Unpaid: changing quantity resets active Midtrans order
         $this->actingAs($staff)
             ->put(route('staff.transactions.update', $tx), [
                 'customer_name' => 'Rina Marlina',
                 'customer_phone' => '081234567890',
+                'delivery_type' => 'diantar',
                 'customer_address' => 'Jl. Lebak Bulus No. 13',
                 'items' => [['service_id' => $serviceId, 'quantity' => 5]],
             ])
-            ->assertRedirect(route('staff.transactions.show', $tx));
+            ->assertRedirect(route('staff.transactions.show', $tx))
+            ->assertSessionHasErrors('status');
 
         $tx->refresh();
-        $this->assertSame(40000, $tx->total_amount);
-        $this->assertNull($tx->gateway_order_id);
-        $this->assertNull($tx->snap_token);
-
-        // Paid: changing total is blocked
-        $tx->update([
-            'payment_status' => 'lunas',
-            'payment_method' => 'qris',
-            'payment_gateway' => 'midtrans',
-            'paid_at' => now(),
-        ]);
-
-        $this->actingAs($staff)
-            ->put(route('staff.transactions.update', $tx), [
-                'customer_name' => 'Rina Marlina',
-                'customer_phone' => '081234567890',
-                'customer_address' => 'Jl. Lebak Bulus No. 13',
-                'items' => [['service_id' => $serviceId, 'quantity' => 2]],
-            ])
-            ->assertSessionHasErrors('items');
-
-        $this->assertSame(40000, $tx->fresh()->total_amount);
+        $this->assertSame(28000, $tx->total_amount);
+        $this->assertSame('CMK-20261228-001-140000-ABCD', $tx->gateway_order_id);
+        $this->assertSame('old-token', $tx->snap_token);
     }
 }

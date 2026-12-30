@@ -74,7 +74,7 @@
                             Simpan Status
                         </button>
                     </form>
-                    <p class="text-[11px] text-slate-500">Status hanya dapat maju ke tahap berikutnya dan tidak dapat dikembalikan ke tahap sebelumnya.</p>
+                    <p class="text-[11px] text-slate-500">Status wajib diperbarui secara berurutan satu tahap per langkah (Diterima &rarr; Diproses &rarr; Siap Ambil &rarr; Selesai) dan tidak dapat dilompati atau dikembalikan.</p>
                     @if(! $transaction->isPaid())
                         <p class="text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
                             Status <strong>"Selesai"</strong> hanya dapat dipilih setelah pembayaran berstatus <strong>LUNAS</strong>.
@@ -111,11 +111,7 @@
         <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-5">
             <div class="flex items-center justify-between gap-2">
                 <h3 class="text-sm font-bold text-slate-900">Data Customer & Rincian Layanan</h3>
-                @if($transaction->canBeEdited())
-                    <a href="{{ route('staff.transactions.edit', $transaction) }}" class="text-xs font-semibold text-blue-600 hover:underline">Edit Pesanan</a>
-                @else
-                    <span class="text-[11px] font-medium text-slate-400">Terkunci (pesanan selesai)</span>
-                @endif
+                <span class="text-[11px] font-medium text-slate-400">Terkunci (pesanan sudah tercatat)</span>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl bg-slate-50 border border-slate-200/80 p-4 text-xs">
@@ -128,9 +124,15 @@
                     <span class="font-bold text-slate-900">{{ $transaction->customer_phone }}</span>
                 </div>
                 <div class="sm:col-span-2">
-                    <span class="text-slate-400 block">Alamat</span>
-                    <span class="text-slate-700">{{ $transaction->customer_address }}</span>
+                    <span class="text-slate-400 block">Pengambilan / Pengantaran</span>
+                    <span class="font-semibold text-slate-800">{{ $transaction->deliveryTypeLabel() }}</span>
                 </div>
+                @if($transaction->isDelivery())
+                    <div class="sm:col-span-2">
+                        <span class="text-slate-400 block">Alamat Pengantaran</span>
+                        <span class="text-slate-700">{{ $transaction->customer_address }}</span>
+                    </div>
+                @endif
                 <div>
                     <span class="text-slate-400 block">Estimasi Selesai</span>
                     <span class="font-semibold text-slate-800">{{ $transaction->estimated_finish_at?->format('d M Y, H:i') ?? '-' }}</span>

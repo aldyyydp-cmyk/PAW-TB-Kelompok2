@@ -67,7 +67,6 @@
                         <th class="px-5 py-3.5">Pelanggan & Layanan</th>
                         <th class="px-5 py-3.5">Status Cucian</th>
                         <th class="px-5 py-3.5">Metode & Deskripsi</th>
-                        <th class="px-5 py-3.5">Bukti</th>
                         <th class="px-5 py-3.5">Total</th>
                         <th class="px-5 py-3.5 text-right">Struk</th>
                     </tr>
@@ -108,14 +107,6 @@
                                     </p>
                                 @endif
                             </td>
-                            <td class="px-5 py-3.5 whitespace-nowrap">
-                                @if($tx->payment_proof_path)
-                                    <a href="{{ asset('storage/' . $tx->payment_proof_path) }}" target="_blank"
-                                       class="text-blue-600 font-semibold hover:underline">Lihat Bukti</a>
-                                @else
-                                    <span class="text-slate-400">-</span>
-                                @endif
-                            </td>
                             <td class="px-5 py-3.5 font-bold text-slate-900 whitespace-nowrap">
                                 Rp {{ number_format($tx->total_amount, 0, ',', '.') }}
                             </td>
@@ -128,7 +119,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="px-5 py-10 text-center text-slate-500 text-sm">Belum ada transaksi yang masuk laporan sesuai filter.</td>
+                            <td colspan="6" class="px-5 py-10 text-center text-slate-500 text-sm">Belum ada transaksi yang masuk laporan sesuai filter.</td>
                         </tr>
                     @endforelse
                 </tbody>

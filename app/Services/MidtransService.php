@@ -104,7 +104,7 @@ class MidtransService
                 'billing_address' => [
                     'first_name' => Str::limit($transaction->customer_name, 50, ''),
                     'phone' => (string) $transaction->customer_phone,
-                    'address' => Str::limit($transaction->customer_address, 200, ''),
+                    'address' => Str::limit($transaction->customer_address ?: 'Ambil di tempat', 200, ''),
                 ],
             ],
             'expiry' => [

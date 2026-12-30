@@ -89,10 +89,29 @@ class LaundryAdjustmentsTest extends TestCase
             'payment_status' => 'belum_lunas',
         ]);
 
+        // From diterima: only diterima and diproses allowed; skipping to siap_ambil/selesai blocked
+        $this->assertSame(['diterima', 'diproses'], array_keys($tx->fresh()->availableStatuses()));
+        $this->actingAs($staff)
+            ->patch(route('staff.transactions.status', $tx), ['status' => 'siap_ambil'])
+            ->assertSessionHasErrors('status');
+        $this->assertSame('diterima', $tx->fresh()->status);
+
+        $this->actingAs($staff)
+            ->patch(route('staff.transactions.status', $tx), ['status' => 'selesai'])
+            ->assertSessionHasErrors('status');
+        $this->assertSame('diterima', $tx->fresh()->status);
+
         // Forward: diterima -> diproses (allowed)
         $this->actingAs($staff)
             ->patch(route('staff.transactions.status', $tx), ['status' => 'diproses'])
             ->assertRedirect(route('staff.transactions.show', $tx));
+        $this->assertSame('diproses', $tx->fresh()->status);
+
+        // From diproses: only diproses and siap_ambil allowed; skipping to selesai blocked
+        $this->assertSame(['diproses', 'siap_ambil'], array_keys($tx->fresh()->availableStatuses()));
+        $this->actingAs($staff)
+            ->patch(route('staff.transactions.status', $tx), ['status' => 'selesai'])
+            ->assertSessionHasErrors('status');
         $this->assertSame('diproses', $tx->fresh()->status);
 
         // Backward: diproses -> diterima (blocked)
@@ -107,6 +126,7 @@ class LaundryAdjustmentsTest extends TestCase
             ->assertRedirect(route('staff.transactions.show', $tx));
 
         // Transition to selesai while unpaid must be blocked
+        $this->assertSame(['siap_ambil'], array_keys($tx->fresh()->availableStatuses()));
         $this->assertNotContains('selesai', array_keys($tx->fresh()->availableStatuses()));
         $this->actingAs($staff)
             ->patch(route('staff.transactions.status', $tx), ['status' => 'selesai'])
@@ -121,6 +141,7 @@ class LaundryAdjustmentsTest extends TestCase
             'paid_at' => now(),
         ]);
 
+        $this->assertSame(['siap_ambil', 'selesai'], array_keys($tx->fresh()->availableStatuses()));
         $this->actingAs($staff)
             ->patch(route('staff.transactions.status', $tx), ['status' => 'selesai'])
             ->assertRedirect(route('staff.transactions.show', $tx));
@@ -135,16 +156,38 @@ class LaundryAdjustmentsTest extends TestCase
         $this->assertNotNull($tx->fresh()->completed_at);
     }
 
-    public function test_finished_order_cannot_be_edited_or_deleted_but_unpaid_finished_can_still_be_paid(): void
+    public function test_recorded_orders_cannot_be_edited_or_deleted_but_unpaid_can_still_be_paid(): void
     {
         $staff = $this->createStaff();
         $service = $this->createService();
+
+        $activeTx = Transaction::create([
+            'invoice_code' => 'CMK-TEST-ACT',
+            'user_id' => $staff->id,
+            'customer_name' => 'Dina Marlina',
+            'customer_phone' => '081234567891',
+            'delivery_type' => 'diambil',
+            'customer_address' => null,
+            'status' => 'diproses',
+            'total_amount' => 16000,
+            'payment_status' => 'belum_lunas',
+        ]);
+        $activeTx->items()->create([
+            'service_id' => $service->id,
+            'service_name' => $service->name,
+            'service_category' => $service->category,
+            'unit' => $service->unit,
+            'quantity' => 2,
+            'price_per_unit' => $service->price,
+            'subtotal' => 16000,
+        ]);
 
         $tx = Transaction::create([
             'invoice_code' => 'CMK-TEST-FIN',
             'user_id' => $staff->id,
             'customer_name' => 'Siti Aminah',
             'customer_phone' => '081234567890',
+            'delivery_type' => 'diantar',
             'customer_address' => 'Jl. Melati No. 10',
             'status' => 'selesai',
             'total_amount' => 16000,
@@ -161,47 +204,55 @@ class LaundryAdjustmentsTest extends TestCase
             'subtotal' => 16000,
         ]);
 
-        // Detail and receipt remain accessible
-        $this->actingAs($staff)
-            ->get(route('staff.transactions.show', $tx))
-            ->assertOk()
-            ->assertDontSee('Edit Pesanan');
+        // Both active and finished orders are locked
+        foreach ([$activeTx, $tx] as $order) {
+            $this->assertFalse($order->canBeEdited());
+            $this->assertFalse($order->canBeDeleted());
 
-        $this->actingAs($staff)
-            ->get(route('staff.transactions.receipt', $tx))
-            ->assertOk();
+            $this->actingAs($staff)
+                ->get(route('staff.transactions.show', $order))
+                ->assertOk()
+                ->assertDontSee('Edit Pesanan');
 
-        // Index hides Edit and Delete buttons for finished order
+            $this->actingAs($staff)
+                ->get(route('staff.transactions.receipt', $order))
+                ->assertOk();
+
+            $this->actingAs($staff)
+                ->get(route('staff.transactions.edit', $order))
+                ->assertRedirect(route('staff.transactions.show', $order))
+                ->assertSessionHasErrors('status');
+
+            $this->actingAs($staff)
+                ->put(route('staff.transactions.update', $order), [
+                    'customer_name' => 'Nama Baru',
+                    'customer_phone' => '081234567890',
+                    'delivery_type' => 'diantar',
+                    'customer_address' => 'Alamat Baru',
+                    'items' => [['service_id' => $service->id, 'quantity' => 3]],
+                ])
+                ->assertRedirect(route('staff.transactions.show', $order))
+                ->assertSessionHasErrors('status');
+
+            $this->actingAs($staff)
+                ->delete(route('staff.transactions.destroy', $order))
+                ->assertSessionHasErrors('status');
+
+            $this->assertDatabaseHas('transactions', ['id' => $order->id]);
+        }
+
+        $this->assertSame('Dina Marlina', $activeTx->fresh()->customer_name);
+        $this->assertSame('Siti Aminah', $tx->fresh()->customer_name);
+
+        // Index hides Edit and Delete buttons for all recorded orders
         $this->actingAs($staff)
             ->get(route('staff.transactions.index'))
             ->assertOk()
-            ->assertDontSee(route('staff.transactions.edit', $tx));
+            ->assertDontSee(route('staff.transactions.edit', $activeTx))
+            ->assertDontSee(route('staff.transactions.edit', $tx))
+            ->assertDontSee('>Hapus<', false);
 
-        // Edit page, update, and delete are blocked by backend
-        $this->actingAs($staff)
-            ->get(route('staff.transactions.edit', $tx))
-            ->assertRedirect(route('staff.transactions.show', $tx))
-            ->assertSessionHasErrors('status');
-
-        $this->actingAs($staff)
-            ->put(route('staff.transactions.update', $tx), [
-                'customer_name' => 'Nama Baru',
-                'customer_phone' => '081234567890',
-                'customer_address' => 'Alamat Baru',
-                'items' => [['service_id' => $service->id, 'quantity' => 3]],
-            ])
-            ->assertRedirect(route('staff.transactions.show', $tx))
-            ->assertSessionHasErrors('status');
-
-        $this->assertSame('Siti Aminah', $tx->fresh()->customer_name);
-
-        $this->actingAs($staff)
-            ->delete(route('staff.transactions.destroy', $tx))
-            ->assertSessionHasErrors('status');
-
-        $this->assertDatabaseHas('transactions', ['id' => $tx->id]);
-
-        // Paying an existing finished + unpaid transaction is still allowed
+        // Paying an existing recorded unpaid transaction is still allowed
         $this->actingAs($staff)
             ->post(route('staff.transactions.payment', $tx), [
                 'payment_method' => 'tunai',
@@ -209,6 +260,101 @@ class LaundryAdjustmentsTest extends TestCase
             ->assertRedirect(route('staff.transactions.show', $tx));
 
         $this->assertSame('lunas', $tx->fresh()->payment_status);
+    }
+
+    public function test_delivery_toggle_controls_address_and_report_hides_proof_column(): void
+    {
+        $staff = $this->createStaff();
+        $owner = $this->createOwner();
+        $service = $this->createService();
+
+        $this->actingAs($staff)
+            ->get(route('staff.transactions.create'))
+            ->assertOk()
+            ->assertSee('Ambil di Tempat')
+            ->assertSee('Diantar')
+            ->assertSee('id="pos-delivery-switch"', false)
+            ->assertSee('id="pos-address-wrapper"', false);
+
+        // Pickup order works without address and stores null address
+        $this->actingAs($staff)
+            ->post(route('staff.transactions.store'), [
+                'customer_name' => 'Rina Marlina',
+                'customer_phone' => '081234567890',
+                'delivery_type' => 'diambil',
+                'customer_address' => 'Alamat yang harus diabaikan',
+                'items' => [['service_id' => $service->id, 'quantity' => 2]],
+            ])
+            ->assertSessionHasNoErrors();
+
+        $pickupTx = Transaction::where('customer_name', 'Rina Marlina')->firstOrFail();
+        $this->assertSame('diambil', $pickupTx->delivery_type);
+        $this->assertNull($pickupTx->customer_address);
+
+        $this->actingAs($staff)
+            ->get(route('staff.transactions.show', $pickupTx))
+            ->assertOk()
+            ->assertSee('Ambil di Tempat')
+            ->assertDontSee('Alamat Pengantaran');
+
+        $this->actingAs($staff)
+            ->get(route('staff.transactions.receipt', $pickupTx))
+            ->assertOk()
+            ->assertSee('Ambil di Tempat')
+            ->assertDontSee('Alamat:');
+
+        // Delivery order requires address
+        $this->actingAs($staff)
+            ->post(route('staff.transactions.store'), [
+                'customer_name' => 'Andi Wijaya',
+                'customer_phone' => '081299997777',
+                'delivery_type' => 'diantar',
+                'customer_address' => '',
+                'items' => [['service_id' => $service->id, 'quantity' => 2]],
+            ])
+            ->assertSessionHasErrors('customer_address');
+
+        $this->actingAs($staff)
+            ->post(route('staff.transactions.store'), [
+                'customer_name' => 'Andi Wijaya',
+                'customer_phone' => '081299997777',
+                'delivery_type' => 'diantar',
+                'customer_address' => 'Jl. Cilandak Dalam No. 5',
+                'items' => [['service_id' => $service->id, 'quantity' => 2]],
+            ])
+            ->assertSessionHasNoErrors();
+
+        $deliveryTx = Transaction::where('customer_name', 'Andi Wijaya')->firstOrFail();
+        $this->assertSame('diantar', $deliveryTx->delivery_type);
+        $this->assertSame('Jl. Cilandak Dalam No. 5', $deliveryTx->customer_address);
+
+        $this->actingAs($staff)
+            ->get(route('staff.transactions.show', $deliveryTx))
+            ->assertOk()
+            ->assertSee('Diantar')
+            ->assertSee('Jl. Cilandak Dalam No. 5');
+
+        $this->actingAs($staff)
+            ->get(route('staff.transactions.receipt', $deliveryTx))
+            ->assertOk()
+            ->assertSee('Diantar')
+            ->assertSee('Jl. Cilandak Dalam No. 5');
+
+        // Mark paid and check owner transaction report table has no Bukti column
+        $deliveryTx->update([
+            'payment_status' => 'lunas',
+            'payment_method' => 'tunai',
+            'payment_gateway' => 'manual',
+            'payment_proof_path' => 'payment-proofs/legacy.jpg',
+            'paid_at' => now(),
+        ]);
+
+        $this->actingAs($owner)
+            ->get(route('owner.reports.index'))
+            ->assertOk()
+            ->assertDontSee('<th class="px-5 py-3.5">Bukti</th>', false)
+            ->assertDontSee('Lihat Bukti')
+            ->assertSee($deliveryTx->invoice_code);
     }
 
     public function test_manual_payment_only_accepts_cash_and_directs_non_cash_to_midtrans(): void
